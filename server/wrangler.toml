@@ -44,8 +44,8 @@ FREE_MAX_SCENES = "5"
 PREMIUM_MAX_SCENES = "8"
 
 # Models. Change these when providers release new ones; no code changes needed.
-FREE_TEXT_MODEL = "gemini-2.5-flash-lite"
-PREMIUM_TEXT_MODEL = "gemini-2.5-flash"
+FREE_TEXT_MODEL = "gemini-3.5-flash-lite"
+PREMIUM_TEXT_MODEL = "gemini-3.5-flash"
 OPENAI_PREMIUM_MODEL = ""                 # e.g. a current OpenAI model name; used only if OPENAI_API_KEY is set
 FALLBACK_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # Workers AI, used if Gemini is unavailable
 IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"

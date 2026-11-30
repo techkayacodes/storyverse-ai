@@ -24,7 +24,7 @@ Storyverse API  (Cloudflare Worker, folder server/, free plan)
 | --- | --- | --- |
 | Stories per day | 3 | 40 |
 | Scenes per story | up to 5 | up to 8 |
-| Story writer | Gemini Flash-Lite (free tier) | Gemini Flash (paid key) or OpenAI, if you add those keys |
+| Story writer | Gemini 3.5 Flash-Lite (free tier) | Gemini 3.5 Flash (paid key) or OpenAI, if you add those keys |
 | Pictures | 4 render steps | 8 render steps (more detail) |
 
 Two extra protections keep the free AI allowance from running out: at most 300 free stories a day across all users (`GLOBAL_FREE_DAILY_CAP`) and 10 per IP address. If a limit is hit, the app says so and points to Premium. Users are never charged a story when generation fails.
