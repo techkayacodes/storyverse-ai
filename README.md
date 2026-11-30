@@ -1,75 +1,58 @@
-# Storyverse
+# Storyverse ✦
 
-AI-powered multilingual story app. Write an idea in your own language and get a short illustrated story. Each scene has a picture, a short video clip, captions and narration.
+**Turn an idea into an illustrated story with moving scenes, in your own language.**
 
-The app works in two modes:
-- **Demo mode** (default): stories are assembled from templates on the device, with drawn, animated scenes. No accounts needed.
-- **Live mode**: once the API in `server/` is deployed and its address is in `web/js/config.js`, stories are written by AI (Gemini), and each scene gets an AI picture (Cloudflare Workers AI) that plays with a slow zoom like a short clip, plus narration. Free users get 3 stories a day; **Premium** subscribers (monthly, through Google Play, the App Store or web checkout via RevenueCat) get more, longer stories and a stronger model. Setup: [docs/BACKEND_SETUP.md](docs/BACKEND_SETUP.md).
+Type a few words, like *"a shy dragon who opens a bakery"*. Storyverse turns them into a short story you can watch scene by scene, with pictures, captions and a voice that reads it aloud. It works in 20 languages, including English, Español, Français, العربية, हिन्दी, 中文, 日本語, 한국어, Português, Kiswahili and more.
 
-## What's in it
+## Download
 
-- **Discover feed.** Community stories written in their own languages (Spanish, Japanese, Arabic, Hindi, English, Portuguese, Swahili, Korean). Cards play a short looping clip on hover. Filter by "All languages" or "In my language".
-- **Create flow.** Prompt, story language, length (3 or 5 scenes), genre and art style, with live style previews.
-- **Story player.** Vertical 9:16 clips, one per scene, with progress segments, tap to go back or forward, captions, an English translation toggle, and read-aloud in the story's language (browser speech).
-- **Continue the story.** Adds a new scene to your own stories.
-- **20 interface languages.** English, Chinese, Hindi, Spanish, French, Arabic, Bengali, Portuguese, Russian, Urdu, Indonesian, German, Japanese, Swahili, Turkish, Korean, Vietnamese, Italian, Filipino and Persian. Right-to-left layout works for Arabic, Urdu and Persian. The app picks your browser's language automatically.
-- **My stories.** Saved in your browser until accounts exist.
+| Your computer | Download | |
+| --- | --- | --- |
+| **Windows** | [**Storyverse for Windows**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Windows.exe) | Windows 10 or 11 |
+| **Mac** | [**Storyverse for Mac**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Mac.dmg) | All Macs (Apple chip and Intel) |
+| **Linux** | [**Storyverse for Linux**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Linux.AppImage) | Most Linux computers |
+| **Android** | Coming soon to Google Play | |
+| **iPhone & iPad** | Coming later to the App Store | |
 
-## Where it runs
+All versions are also on the [downloads page](https://github.com/techkayacodes/storyverse-ai/releases/latest).
 
-| Platform | Status |
-| --- | --- |
-| Website | Works, including offline, and installs from Chrome or Edge |
-| Windows, macOS, Linux | Desktop app built with Electron. Installers are built by GitHub Actions |
-| Android | Native project in `android/`. GitHub Actions builds a test APK, plus a signed Play Store bundle once the signing key is added |
-| iPhone and iPad | Native project in `ios/`. GitHub Actions checks it compiles. App Store upload needs a Mac and an Apple Developer account |
+## Install
 
-**Full steps for each store: [docs/RELEASING.md](docs/RELEASING.md).**
+### Windows
+1. Open the file you downloaded (**Storyverse-Windows.exe**).
+2. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This appears because the app is new; it's safe.
+3. Storyverse installs by itself and opens. Next time, open it from the **desktop shortcut** or the **Start menu**.
 
-## Run it locally
+### Mac
+1. Open the file you downloaded (**Storyverse-Mac.dmg**).
+2. Drag the **Storyverse** icon into the **Applications** folder.
+3. The first time only: open **Applications**, **right-click** Storyverse, choose **Open**, then **Open** again. After that, open it like any other app (Launchpad or Spotlight).
 
-You need Node.js 22 or newer.
+### Linux
+1. Right-click the downloaded file (**Storyverse-Linux.AppImage**), choose **Properties**, and turn on **Allow executing file as program**.
+2. Double-click it to open.
 
-```bash
-npm install
-```
+## How to use it
 
-```bash
-npm run desktop
-```
+1. **Discover:** watch stories other people made. Hover over a card to see it move. Tap one to play it.
+2. **Create:** type your idea, pick a language, a genre (fantasy, mystery, comedy…) and an art style, then tap **Generate story**.
+3. **Watch:** your story plays scene by scene. Tap the right side to go forward, the left side to go back.
+   - **Read aloud:** a voice reads each scene.
+   - **Show translation:** see the English next to stories written in other languages.
+   - **Continue the story:** add another scene to your own stories.
+4. **Change the language** anytime with the 🌐 menu at the top.
 
-That opens the desktop app. To run it as a website instead, use `npm run web` and open http://localhost:8000.
+Your stories are saved on your computer under **My stories**.
 
-## Project layout
+## Free and Premium
 
-```
-web/                 the app itself (shared by every platform)
-  index.html         app shell
-  css/styles.css     styles (logical properties, so RTL mirrors automatically)
-  js/app.js          routing, views, story player
-  js/i18n.js         language registry, translation loader, number/language-name formatting
-  js/platform.js     differences between web, desktop and mobile (speech, back button, offline)
-  js/providers.js    AI provider layer (demo generator now, backend API later)
-  js/scene.js        procedural scene art and clip animation (placeholder for AI images/video)
-  js/stories.js      sample Discover stories
-  locales/*.json     one file per interface language
-  sw.js, manifest.webmanifest   offline support and install
-  privacy.html       draft privacy policy (required by the app stores)
-  js/config.js       API address and public subscription keys (fill in after setup)
-  js/account.js      install ID, plan and usage, subscriptions
-server/              Storyverse API (Cloudflare Worker): AI text, pictures, voice, limits, premium
-desktop/             Electron shell for Windows, macOS and Linux
-android/             Android Studio project (Capacitor)
-ios/                 Xcode project (Capacitor)
-assets/              icon and splash source images
-.github/workflows/   automatic builds for desktop, Android and iOS
-docs/                product spec, AI pipeline, localization, releasing
-```
+Storyverse is free, with a few new stories every day. **Premium** (monthly subscription) gives you many more stories a day, longer stories and richer pictures. *Premium and AI-written stories are being switched on. Until then, new stories are made from built-in story templates.*
 
-## Docs
+## Help
 
-- [Product spec and roadmap](docs/PRODUCT_SPEC.md)
-- [AI pipeline: text, image, video and voice](docs/AI_PIPELINE.md)
-- [Adding and reviewing languages](docs/LOCALIZATION.md)
-- [Building and releasing: desktop, Google Play, App Store](docs/RELEASING.md)
-- [Turning on real AI and Premium subscriptions](docs/BACKEND_SETUP.md)
+- Something not working? [Tell us here](https://github.com/techkayacodes/storyverse-ai/issues/new).
+- [Privacy policy](web/privacy.html)
+
+---
+
+<sub>Developers: see [docs/DEVELOPERS.md](docs/DEVELOPERS.md).</sub>

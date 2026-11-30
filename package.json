@@ -51,17 +51,27 @@
     "win": {
       "target": [
         "nsis"
-      ]
+      ],
+      "artifactName": "Storyverse-Windows.${ext}"
     },
     "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Storyverse"
     },
     "mac": {
       "target": [
-        "dmg"
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
       ],
-      "category": "public.app-category.entertainment"
+      "category": "public.app-category.entertainment",
+      "artifactName": "Storyverse-Mac.${ext}"
     },
     "linux": {
       "target": [
@@ -74,7 +84,8 @@
         "entry": {
           "StartupWMClass": "Storyverse"
         }
-      }
+      },
+      "artifactName": "Storyverse-Linux.${ext}"
     },
     "icon": "desktop/build/icon.png"
   },
