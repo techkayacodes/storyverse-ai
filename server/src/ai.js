@@ -22,6 +22,32 @@ const STYLE_PROMPTS = {
 
 export class ProviderBusyError extends Error {}
 
+// Per-request diagnostics: how long each step took and why steps failed. Sent back in the
+// Server-Timing header so problems show up without access to the Cloudflare logs.
+export function newTrace() {
+  const marks = [];
+  return {
+    marks,
+    async step(name, fn) {
+      const t0 = Date.now();
+      try { const r = await fn(); marks.push({ name, ms: Date.now() - t0, ok: r != null }); return r; }
+      catch (err) { marks.push({ name, ms: Date.now() - t0, ok: false, err: String(err.message || err).slice(0, 80) }); throw err; }
+    },
+    header() {
+      return marks.map((m, i) => `${m.name.replace(/[^a-z0-9_-]/gi, '')}-${i};dur=${m.ms};desc="${m.ok ? 'ok' : 'fail ' + (m.err || '').replace(/["\\]/g, '')}"`).join(', ');
+    },
+  };
+}
+
+// Give up on a slow AI call instead of keeping the user waiting.
+function withTimeout(promise, ms, what) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 const SYSTEM = `You write short illustrated stories for a family-friendly story app used worldwide.
 Rules: no sexual content, no graphic violence, no hate, nothing harmful to children.
 If the idea asks for any of that, write a gentle, safe story inspired by its harmless parts instead.
@@ -64,6 +90,14 @@ const STORY_SCHEMA = {
 };
 const SCENE_SCHEMA = STORY_SCHEMA.properties.scenes.items;
 
+async function fetchWithTimeout(url, init, ms = 45000) {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+  } catch (err) {
+    throw new ProviderBusyError(`${new URL(url).hostname} ${err.name === 'TimeoutError' ? 'timed out' : err.message}`);
+  }
+}
+
 function parseJson(text) {
   try { return JSON.parse(text); } catch { /* fall through */ }
   const m = String(text).match(/\{[\s\S]*\}/);
@@ -72,7 +106,7 @@ function parseJson(text) {
 }
 
 async function gemini(env, { key, model, prompt, schema }) {
-  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+  const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
@@ -90,7 +124,7 @@ async function gemini(env, { key, model, prompt, schema }) {
 }
 
 async function openai(env, { prompt }) {
-  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+  const res = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
@@ -106,24 +140,24 @@ async function openai(env, { prompt }) {
 }
 
 async function workersText(env, { prompt }) {
-  const out = await env.AI.run(env.FALLBACK_TEXT_MODEL, {
+  const out = await withTimeout(env.AI.run(env.FALLBACK_TEXT_MODEL, {
     messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
     max_tokens: 2048,
-  });
+  }), 60000, 'fallback text');
   return parseJson(typeof out.response === 'string' ? out.response : JSON.stringify(out.response));
 }
 
 // Try providers in order; the first that succeeds wins.
-async function generateJson(env, { premium, prompt, schema }) {
+async function generateJson(env, { premium, prompt, schema, trace }) {
   const attempts = [];
-  if (premium && env.OPENAI_API_KEY && env.OPENAI_PREMIUM_MODEL) attempts.push(() => openai(env, { prompt }));
-  if (premium && env.GEMINI_PREMIUM_API_KEY) attempts.push(() => gemini(env, { key: env.GEMINI_PREMIUM_API_KEY, model: env.PREMIUM_TEXT_MODEL, prompt, schema }));
-  if (env.GEMINI_API_KEY) attempts.push(() => gemini(env, { key: env.GEMINI_API_KEY, model: env.FREE_TEXT_MODEL, prompt, schema }));
-  attempts.push(() => workersText(env, { prompt }));
+  if (premium && env.OPENAI_API_KEY && env.OPENAI_PREMIUM_MODEL) attempts.push(['text_openai', () => openai(env, { prompt })]);
+  if (premium && env.GEMINI_PREMIUM_API_KEY) attempts.push(['text_gemini_premium', () => gemini(env, { key: env.GEMINI_PREMIUM_API_KEY, model: env.PREMIUM_TEXT_MODEL, prompt, schema })]);
+  if (env.GEMINI_API_KEY) attempts.push(['text_gemini', () => gemini(env, { key: env.GEMINI_API_KEY, model: env.FREE_TEXT_MODEL, prompt, schema })]);
+  attempts.push(['text_workers_ai', () => workersText(env, { prompt })]);
 
   let lastErr;
-  for (const attempt of attempts) {
-    try { return await attempt(); } catch (err) { lastErr = err; console.warn('text provider failed:', err.message); }
+  for (const [name, attempt] of attempts) {
+    try { return await (trace ? trace.step(name, attempt) : attempt()); } catch (err) { lastErr = err; console.warn(name, 'failed:', err.message); }
   }
   throw lastErr instanceof ProviderBusyError ? lastErr : new ProviderBusyError(lastErr?.message || 'no text provider');
 }
@@ -132,47 +166,51 @@ function cleanScene(s) {
   return { text: String(s.text || '').slice(0, 600), en: String(s.en || '').slice(0, 600), visual: String(s.visual || '').slice(0, 600) };
 }
 
-export async function writeStory(env, input, premium) {
+export async function writeStory(env, input, premium, trace) {
   if (env.MOCK_AI) return mockStory(input);
-  const out = await generateJson(env, { premium, prompt: storyPrompt(input), schema: STORY_SCHEMA });
+  const out = await generateJson(env, { premium, prompt: storyPrompt(input), schema: STORY_SCHEMA, trace });
   const scenes = (out.scenes || []).slice(0, input.scenes).map(cleanScene).filter((s) => s.text);
   if (!scenes.length) throw new Error('Story had no scenes');
   return { title: String(out.title || input.prompt).slice(0, 120), titleEn: String(out.titleEn || '').slice(0, 120), scenes };
 }
 
-export async function writeNextScene(env, story, premium) {
+export async function writeNextScene(env, story, premium, trace) {
   if (env.MOCK_AI) return { text: `${story.title} — ${story.scenes.length + 1}`, en: 'Next scene', visual: 'next' };
-  return cleanScene(await generateJson(env, { premium, prompt: continuePrompt(story), schema: SCENE_SCHEMA }));
+  return cleanScene(await generateJson(env, { premium, prompt: continuePrompt(story), schema: SCENE_SCHEMA, trace }));
 }
 
 // One picture per scene. Returns JPEG bytes, or null if the image service is out of quota
 // (the app then shows its procedural art for that scene).
-export async function paintScene(env, { visual, style, genre }, premium) {
+export async function paintScene(env, { visual, style, genre }, premium, trace) {
   if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
-  try {
-    const out = await env.AI.run(env.IMAGE_MODEL, {
+  const run = async () => {
+    const out = await withTimeout(env.AI.run(env.IMAGE_MODEL, {
       prompt: `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. No text, no letters, no watermark.`,
       steps: Number(premium ? env.PREMIUM_IMAGE_STEPS : env.FREE_IMAGE_STEPS),
-    });
-    if (!out?.image) return null;
+    }), 40000, 'image');
+    if (!out?.image) throw new Error('no image in response');
     return { type: 'image/jpeg', data: base64ToBytes(out.image) };
-  } catch (err) {
-    console.warn('image failed:', err.message);
-    return null;
+  };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try { return await (trace ? trace.step('image', run) : run()); }
+    catch (err) { console.warn('image attempt', attempt, 'failed:', err.message); }
   }
+  return null;
 }
 
 // Narration, for the languages the free voice supports. Returns MP3 bytes or null.
-export async function narrateScene(env, { text, lang }) {
+export async function narrateScene(env, { text, lang }, trace) {
   if (env.MOCK_AI || !TTS_LANGS[lang]) return null;
-  try {
-    const out = await env.AI.run(env.TTS_MODEL, { prompt: text, lang: TTS_LANGS[lang] });
-    if (!out?.audio) return null;
-    return { type: 'audio/mpeg', data: base64ToBytes(out.audio) };
-  } catch (err) {
-    console.warn('voice failed:', err.message);
-    return null;
-  }
+  const run = async () => {
+    const out = await withTimeout(env.AI.run(env.TTS_MODEL, { prompt: text, lang: TTS_LANGS[lang] }), 25000, 'voice');
+    // Depending on the model version the audio comes back as base64 or as raw bytes.
+    if (typeof out?.audio === 'string') return { type: 'audio/mpeg', data: base64ToBytes(out.audio) };
+    if (out instanceof ReadableStream) return { type: 'audio/mpeg', data: new Uint8Array(await new Response(out).arrayBuffer()) };
+    if (out instanceof ArrayBuffer || ArrayBuffer.isView(out)) return { type: 'audio/mpeg', data: new Uint8Array(out.buffer || out) };
+    throw new Error('no audio in response: ' + Object.keys(out || {}).join(','));
+  };
+  try { return await (trace ? trace.step('voice', run) : run()); }
+  catch (err) { console.warn('voice failed:', err.message); return null; }
 }
 
 function base64ToBytes(b64) {

@@ -71,7 +71,8 @@ jobs:
           curl -sf "$base/api/health"; echo
           curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H 'X-User-Id: sv-ci-smoke-test-000001' \
             -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3}' \
-            -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
+            -D headers.txt -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
+          echo "Step timings:"; grep -i '^server-timing' headers.txt | sed 's/^[^:]*: //' | tr ',' '\n' | sed 's/^ */  /'
           node -e '
             const r = require("./story.json");
             if (!r.story) { console.log("No story:", JSON.stringify(r)); process.exit(1); }

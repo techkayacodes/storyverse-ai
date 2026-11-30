@@ -10,7 +10,7 @@
 // The app sends its install ID in the X-User-Id header. RevenueCat uses the same ID,
 // so a subscription bought on any platform unlocks premium here.
 
-import { writeStory, writeNextScene, paintScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS } from './ai.js';
+import { writeStory, writeNextScene, paintScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace } from './ai.js';
 import { isPremium } from './billing.js';
 export { UserState, StoryStore } from './state.js';
 
@@ -25,9 +25,10 @@ const CORS = {
   'Access-Control-Max-Age': '86400',
 };
 
-const json = (body, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS },
+const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
+  status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...extra },
 });
+const timing = (trace) => ({ 'Server-Timing': trace.header(), 'Access-Control-Expose-Headers': 'Server-Timing' });
 const fail = (status, error, extra = {}) => json({ error, ...extra }, status);
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -66,10 +67,10 @@ async function takeAllowance(env, req, p, day, taken) {
   return null;
 }
 
-async function addMedia(env, origin, storyId, index, scene, meta, premium, media) {
+async function addMedia(env, origin, storyId, index, scene, meta, premium, media, trace) {
   const [image, audio] = await Promise.all([
-    paintScene(env, { visual: scene.visual, style: meta.style, genre: meta.genre }, premium),
-    narrateScene(env, { text: scene.text, lang: meta.lang }),
+    paintScene(env, { visual: scene.visual, style: meta.style, genre: meta.genre }, premium, trace),
+    narrateScene(env, { text: scene.text, lang: meta.lang }, trace),
   ]);
   const out = { text: scene.text };
   if (scene.en && meta.lang !== 'en') out.en = scene.en;
@@ -102,13 +103,14 @@ async function createStory(req, env, userId) {
   const denied = await takeAllowance(env, req, p, day, taken);
   if (denied) { await Promise.all(taken.map((s) => s.refund(day))); return denied; }
 
+  const trace = newTrace();
   try {
-    const written = await writeStory(env, { prompt, lang, genre, scenes: sceneCount }, p.premium);
+    const written = await writeStory(env, { prompt, lang, genre, scenes: sceneCount }, p.premium, trace);
     const id = 's-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     const origin = new URL(req.url).origin;
     const meta = { lang, genre, style };
     const media = [];
-    const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media)));
+    const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media, trace)));
     const story = {
       id, lang, genre, style, owner: userId, author: null, likes: 0, createdAt: Date.now(),
       title: written.title, titleEn: written.titleEn && written.titleEn !== written.title ? written.titleEn : undefined,
@@ -116,11 +118,11 @@ async function createStory(req, env, userId) {
     };
     await storyStub(env, id).save(story, media);
     const { owner, visuals, ...publicStory } = story;
-    return json({ story: { ...publicStory, mine: true }, usage: { used: (await p.user.used(day)), limit: p.limit, premium: p.premium } });
+    return json({ story: { ...publicStory, mine: true }, usage: { used: (await p.user.used(day)), limit: p.limit, premium: p.premium } }, 200, timing(trace));
   } catch (err) {
     console.error('createStory failed', err.message);
     await Promise.all(taken.map((s) => s.refund(day)));
-    return err instanceof ProviderBusyError ? fail(503, 'busy') : fail(500, 'generation_failed');
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed' }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
   }
 }
 
@@ -137,10 +139,11 @@ async function continueStory(req, env, userId, id) {
   const denied = await takeAllowance(env, req, p, day, taken);
   if (denied) { await Promise.all(taken.map((s) => s.refund(day))); return denied; }
 
+  const trace = newTrace();
   try {
-    const next = await writeNextScene(env, story, p.premium);
+    const next = await writeNextScene(env, story, p.premium, trace);
     const media = [];
-    const scene = await addMedia(env, new URL(req.url).origin, id, story.scenes.length, next, story, p.premium, media);
+    const scene = await addMedia(env, new URL(req.url).origin, id, story.scenes.length, next, story, p.premium, media, trace);
     story.scenes.push(scene);
     story.visuals = [...(story.visuals || []), next.visual];
     await store.save(story, media);
