@@ -52,3 +52,32 @@ jobs:
             value="${!name}"
             if [ -n "$value" ]; then printf '%s' "$value" | npx wrangler secret put "$name"; fi
           done
+
+      - name: Check the live API (creates one real test story)
+        if: env.HAS_CLOUDFLARE == 'true' && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          HAS_GEMINI: ${{ secrets.GEMINI_API_KEY != '' }}
+        run: |
+          echo "Gemini key present: $HAS_GEMINI"
+          base="${API_URL:-}"
+          if [ -z "$base" ]; then
+            sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result?.subdomain||""))')
+            base="https://storyverse-api.$sub.workers.dev"
+          fi
+          echo "API: $base"
+          sleep 5
+          curl -sf "$base/api/health"; echo
+          curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H 'X-User-Id: sv-ci-smoke-test-000001' \
+            -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3}' \
+            -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
+          node -e '
+            const r = require("./story.json");
+            if (!r.story) { console.log("No story:", JSON.stringify(r)); process.exit(1); }
+            const s = r.story;
+            console.log("Title:", s.title, "|", s.titleEn || "");
+            s.scenes.forEach((x, i) => console.log(`Scene ${i + 1}: image=${!!x.image} audio=${!!x.audio} | ${x.text}`));
+          '
+          img=$(node -e 'const s=require("./story.json").story;console.log(s.scenes.find(x=>x.image)?.image||"")')
+          if [ -n "$img" ]; then curl -s -o pic.jpg -w "First picture: HTTP %{http_code}, %{size_download} bytes, %{content_type}\n" "$img"; fi

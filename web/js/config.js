@@ -3,7 +3,7 @@
 export const CONFIG = {
   // Address of the Storyverse API after you deploy it, e.g.
   // 'https://storyverse-api.your-name.workers.dev'. Leave empty for offline demo mode.
-  apiBase: '',
+  apiBase: 'https://storyverse-api.kayaswork.workers.dev',
 
   // RevenueCat *public* SDK keys (Project settings > API keys in RevenueCat).
   revenuecatAndroidKey: '',   // starts with goog_
