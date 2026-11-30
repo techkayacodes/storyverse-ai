@@ -85,5 +85,11 @@
   "story.savingVideo": "動画を作成中… {p}%",
   "story.videoSaved": "動画を保存しました",
   "story.savePicture": "画像を保存",
-  "story.pictureSaved": "画像を保存しました"
+  "story.pictureSaved": "画像を保存しました",
+  "ads.watch": "広告を見る · +{n} 話",
+  "ads.loading": "広告を読み込んでいます…",
+  "ads.earned": "{n} 話追加されました。お楽しみください！",
+  "ads.failed": "現在表示できる広告がありません。後でもう一度お試しください。",
+  "ads.limit": "今日見られる広告の上限に達しました。明日また無料の物語が届きます。",
+  "premium.noAds": "広告なし"
 }

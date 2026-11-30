@@ -34,6 +34,11 @@ PREMIUM_DAILY_STORIES = "40"
 GLOBAL_FREE_DAILY_CAP = "300"
 # Free stories per day from one IP address (stops someone making endless new IDs).
 FREE_DAILY_PER_IP = "10"
+# Rewarded ads (phone apps): each watched ad adds STORIES_PER_AD stories, up to ADS_PER_DAY ads.
+ADS_PER_DAY = "5"
+STORIES_PER_AD = "1"
+# "client" until AdMob server-side verification is set up, then "ssv" (docs/BACKEND_SETUP.md, part 5).
+AD_REWARD_MODE = "client"
 # Maximum scenes per story.
 FREE_MAX_SCENES = "5"
 PREMIUM_MAX_SCENES = "8"

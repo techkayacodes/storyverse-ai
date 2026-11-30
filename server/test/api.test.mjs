@@ -58,7 +58,7 @@ try {
 
   await test('free user plan', async () => {
     const me = await (await call('/api/me', { user: free })).json();
-    assert.deepEqual(me, { premium: false, used: 0, limit: 2, maxScenes: 5 });
+    assert.deepEqual(me, { premium: false, used: 0, limit: 2, maxScenes: 5, ads: { left: 5, perAd: 1, mode: 'client' } });
   });
 
   let story;
@@ -90,6 +90,30 @@ try {
     const res = await call('/api/stories', { user: free, body: { prompt: 'third', lang: 'en' } });
     assert.equal(res.status, 429);
     assert.equal((await res.json()).error, 'daily_limit');
+  });
+
+  await test('watching an ad adds a story', async () => {
+    const claim = await call('/api/ads/claim', { user: free, body: {} });
+    assert.equal(claim.status, 200);
+    const { usage } = await claim.json();
+    assert.equal(usage.limit, 3);
+    assert.equal(usage.ads.left, 4);
+    const res = await call('/api/stories', { user: free, body: { prompt: 'earned by an ad', lang: 'en' } });
+    assert.equal(res.status, 200);
+    assert.equal((await call('/api/stories', { user: free, body: { prompt: 'no more', lang: 'en' } })).status, 429);
+  });
+
+  await test('ads are capped per day', async () => {
+    for (let i = 0; i < 4; i++) assert.equal((await call('/api/ads/claim', { user: free, body: {} })).status, 200);
+    assert.equal((await call('/api/ads/claim', { user: free, body: {} })).status, 429);
+  });
+
+  await test('premium users have no ads', async () => {
+    assert.equal((await call('/api/ads/claim', { user: premium, body: {} })).status, 400);
+  });
+
+  await test('the ad callback rejects unsigned requests', async () => {
+    assert.equal((await call('/api/ads/ssv?user_id=' + free + '&transaction_id=1')).status, 400);
   });
 
   await test('owner can continue the story; others cannot', async () => {

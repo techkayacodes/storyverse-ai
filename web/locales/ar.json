@@ -85,5 +85,11 @@
   "story.savingVideo": "جارٍ إنشاء الفيديو… {p}%",
   "story.videoSaved": "تم حفظ الفيديو",
   "story.savePicture": "حفظ الصورة",
-  "story.pictureSaved": "تم حفظ الصورة"
+  "story.pictureSaved": "تم حفظ الصورة",
+  "ads.watch": "شاهد إعلانًا · +{n} قصة",
+  "ads.loading": "جارٍ تحميل الإعلان…",
+  "ads.earned": "أُضيفت {n} قصة. استمتع!",
+  "ads.failed": "لا يتوفر إعلان الآن. حاول لاحقًا.",
+  "ads.limit": "شاهدت الحد الأقصى من الإعلانات اليوم. المزيد من القصص المجانية غدًا.",
+  "premium.noAds": "بدون إعلانات"
 }

@@ -85,5 +85,11 @@
   "story.savingVideo": "Membuat videomu… {p}%",
   "story.videoSaved": "Video tersimpan",
   "story.savePicture": "Simpan gambar",
-  "story.pictureSaved": "Gambar tersimpan"
+  "story.pictureSaved": "Gambar tersimpan",
+  "ads.watch": "Tonton iklan · +{n} cerita",
+  "ads.loading": "Memuat iklan…",
+  "ads.earned": "+{n} cerita ditambahkan. Selamat menikmati!",
+  "ads.failed": "Belum ada iklan tersedia. Coba lagi nanti.",
+  "ads.limit": "Kamu sudah menonton batas iklan hari ini. Besok ada cerita gratis lagi.",
+  "premium.noAds": "Tanpa iklan"
 }

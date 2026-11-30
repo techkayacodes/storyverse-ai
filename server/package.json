@@ -6,7 +6,7 @@
     "dev": "wrangler dev",
     "dev:mock": "wrangler dev --var MOCK_AI:1 --var MOCK_BILLING:1",
     "deploy": "wrangler deploy",
-    "test": "node test/api.test.mjs"
+    "test": "node test/ads.test.mjs && node test/api.test.mjs"
   },
   "devDependencies": {
     "wrangler": "4.169.1"

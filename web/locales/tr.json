@@ -85,5 +85,11 @@
   "story.savingVideo": "Videonuz hazırlanıyor… %{p}",
   "story.videoSaved": "Video kaydedildi",
   "story.savePicture": "Resmi kaydet",
-  "story.pictureSaved": "Resim kaydedildi"
+  "story.pictureSaved": "Resim kaydedildi",
+  "ads.watch": "Reklam izle · +{n} hikâye",
+  "ads.loading": "Reklam yükleniyor…",
+  "ads.earned": "+{n} hikâye eklendi. İyi eğlenceler!",
+  "ads.failed": "Şu an reklam yok. Lütfen daha sonra tekrar deneyin.",
+  "ads.limit": "Bugünkü reklam sınırına ulaştınız. Yarın yeni ücretsiz hikâyeler var.",
+  "premium.noAds": "Reklamsız"
 }

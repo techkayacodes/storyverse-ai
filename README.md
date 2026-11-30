@@ -46,7 +46,10 @@ Your stories are saved on your computer under **My stories**.
 
 ## Free and Premium
 
-Storyverse is free, with a few new stories every day. **Premium** (monthly subscription) gives you many more stories a day, longer stories and richer pictures. *Premium and AI-written stories are being switched on. Until then, new stories are made from built-in story templates.*
+- **Free:** 3 new stories every day. In the phone apps you can also **watch a short ad to get another story** (up to 5 a day).
+- **Premium** (monthly subscription): up to 40 stories a day, longer stories, richer pictures and **no ads**.
+
+*Premium subscriptions and ads in the phone apps are still being switched on.*
 
 ## Help
 

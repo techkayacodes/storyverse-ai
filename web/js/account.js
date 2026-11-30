@@ -107,3 +107,65 @@ export function manageLink() {
   if (platform === 'ios') return 'https://apps.apple.com/account/subscriptions';
   return CONFIG.webManageLink || '';
 }
+
+// ---------- rewarded ads (phone apps) ----------
+// Watching an ad to the end adds a story to today's allowance. Ads only exist in the
+// Android and iOS apps: Google doesn't allow rewarded ads in websites or desktop apps.
+const AdMob = isNative ? window.Capacitor.registerPlugin('AdMob') : null;
+// Google's official test ad units, used until real ones are set in config.js.
+const TEST_AD = { android: 'ca-app-pub-3940256099942544/5224354917', ios: 'ca-app-pub-3940256099942544/1712485313' };
+let adsReady = null;
+
+export const adsSupported = () => !!AdMob && hasBackend();
+
+function initAds() {
+  if (!adsReady) {
+    adsReady = (async () => {
+      await AdMob.initialize({});
+      // Ask for consent where the law requires it (for example in the EU), using Google's form.
+      try {
+        const info = await AdMob.requestConsentInfo();
+        if (info?.isConsentFormAvailable && info.status === 'REQUIRED') await AdMob.showConsentForm();
+      } catch (err) { console.warn('consent form unavailable', err); }
+    })().catch((err) => { adsReady = null; throw err; });
+  }
+  return adsReady;
+}
+
+// Shows one rewarded ad. Resolves with the new plan when a story was earned, or null if the
+// ad was closed early. Throws if no ad could be loaded.
+export async function watchAd() {
+  await initAds();
+  const before = await getPlan({ refresh: true });
+  const configured = platform === 'ios' ? CONFIG.admobRewardedIos : CONFIG.admobRewardedAndroid;
+  await AdMob.prepareRewardVideoAd({
+    adId: configured || TEST_AD[platform] || TEST_AD.android,
+    isTesting: !configured,
+    ssv: { userId: userId(), customData: 'story' },
+  });
+
+  let dismissed;
+  const closed = new Promise((resolve) => { dismissed = resolve; });
+  const handle = await AdMob.addListener('onRewardedVideoAdDismissed', () => dismissed(null));
+  let reward;
+  try {
+    // Resolves as soon as the reward is earned; "closed" wins if the user skips.
+    reward = await Promise.race([AdMob.showRewardVideoAd(), closed]);
+  } finally {
+    handle?.remove?.();
+  }
+  if (!reward) return null;
+
+  if ((before.ads?.mode || 'client') === 'client') {
+    const { usage } = await api('/api/ads/claim', { method: 'POST', body: {} });
+    updateUsage(usage);
+    return getPlan();
+  }
+  // Server-side verification: Google tells our server directly; wait for it to arrive.
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 1500));
+    const now = await getPlan({ refresh: true });
+    if (now.limit > before.limit) return now;
+  }
+  return getPlan({ refresh: true });
+}

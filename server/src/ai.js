@@ -29,10 +29,12 @@ export function newTrace() {
     async step(name, fn) {
       const t0 = Date.now();
       try { const r = await fn(); marks.push({ name, ms: Date.now() - t0, ok: r != null }); return r; }
-      catch (err) { marks.push({ name, ms: Date.now() - t0, ok: false, err: String(err.message || err).slice(0, 80) }); throw err; }
+      catch (err) { marks.push({ name, ms: Date.now() - t0, ok: false, err: String(err.message || err).slice(0, 300) }); throw err; }
     },
     header() {
-      return marks.map((m, i) => `${m.name.replace(/[^a-z0-9_-]/gi, '')}-${i};dur=${m.ms};desc="${m.ok ? 'ok' : 'fail ' + (m.err || '').replace(/["\\]/g, '')}"`).join(', ');
+      // Header values must be plain ASCII: drop anything else from error messages.
+      const clean = (x) => String(x).replace(/[^\x20-\x7E]/g, ' ').replace(/["\\]/g, '').slice(0, 120);
+      return marks.map((m, i) => `${m.name.replace(/[^a-z0-9_-]/gi, '')}-${i};dur=${m.ms};desc="${m.ok ? 'ok' : 'fail ' + clean(m.err || '')}"`).join(', ');
     },
   };
 }

@@ -85,5 +85,11 @@
   "story.savingVideo": "Making your video… {p}%",
   "story.videoSaved": "Video saved",
   "story.savePicture": "Save picture",
-  "story.pictureSaved": "Picture saved"
+  "story.pictureSaved": "Picture saved",
+  "ads.watch": "Watch an ad · +{n} story",
+  "ads.loading": "Loading ad…",
+  "ads.earned": "+{n} story added. Enjoy!",
+  "ads.failed": "No ad is available right now. Please try again later.",
+  "ads.limit": "You've watched today's maximum of ads. More free stories tomorrow.",
+  "premium.noAds": "No ads"
 }

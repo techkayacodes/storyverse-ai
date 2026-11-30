@@ -85,5 +85,11 @@
   "story.savingVideo": "Tunatengeneza video yako… {p}%",
   "story.videoSaved": "Video imehifadhiwa",
   "story.savePicture": "Hifadhi picha",
-  "story.pictureSaved": "Picha imehifadhiwa"
+  "story.pictureSaved": "Picha imehifadhiwa",
+  "ads.watch": "Tazama tangazo · +hadithi {n}",
+  "ads.loading": "Inapakia tangazo…",
+  "ads.earned": "Hadithi {n} imeongezwa. Furahia!",
+  "ads.failed": "Hakuna tangazo kwa sasa. Jaribu tena baadaye.",
+  "ads.limit": "Umetazama matangazo ya juu kabisa leo. Hadithi zaidi za bure kesho.",
+  "premium.noAds": "Bila matangazo"
 }

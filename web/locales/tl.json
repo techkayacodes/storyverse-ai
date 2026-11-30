@@ -85,5 +85,11 @@
   "story.savingVideo": "Ginagawa ang iyong video… {p}%",
   "story.videoSaved": "Na-save ang video",
   "story.savePicture": "I-save ang larawan",
-  "story.pictureSaved": "Na-save ang larawan"
+  "story.pictureSaved": "Na-save ang larawan",
+  "ads.watch": "Manood ng ad · +{n} kuwento",
+  "ads.loading": "Nilo-load ang ad…",
+  "ads.earned": "Nadagdagan ng {n} kuwento. Mag-enjoy!",
+  "ads.failed": "Walang ad sa ngayon. Pakisubukan muli mamaya.",
+  "ads.limit": "Napanood mo na ang pinakamaraming ad ngayong araw. May libreng kuwento ulit bukas.",
+  "premium.noAds": "Walang ads"
 }

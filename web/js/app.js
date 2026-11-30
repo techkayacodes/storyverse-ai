@@ -2,7 +2,7 @@ import { LANGUAGES, getLanguage, currentLanguage, detectLanguage, setLanguage, t
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
-import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend } from './account.js';
+import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
 import { canRecordVideo, recordStory, saveBlob, pictureBlob, fileNameFor } from './video.js';
 
@@ -210,7 +210,7 @@ function createView() {
         </fieldset>
         <div class="submit-bar">
           <button class="btn primary big block" type="submit">✦ ${esc(t('create.submit'))}</button>
-          <p class="usage" hidden></p>
+          <div class="usage" hidden></div>
         </div>
         ${isDemo() ? `<p class="note">${esc(t('create.demo'))}</p>` : ''}
       </form>
@@ -247,7 +247,7 @@ function createView() {
       console.warn('story not created:', err.code || err);
       overlay.close();
       btn.disabled = false;
-      showError(form, err);
+      showError(form, err, () => showUsage());
       showUsage();
     }
   });
@@ -262,7 +262,8 @@ function createView() {
       usageEl.hidden = false;
       usageEl.innerHTML = plan.premium
         ? `✦ ${esc(t('usage.premium', { left: formatNumber(left), limit: formatNumber(plan.limit) }))}`
-        : `${esc(t('usage.free', { left: formatNumber(left), limit: formatNumber(plan.limit) }))} · <a href="#/premium">${esc(t('nav.premium'))}</a>`;
+        : `${esc(t('usage.free', { left: formatNumber(left), limit: formatNumber(plan.limit) }))} · <a href="#/premium">${esc(t('nav.premium'))}</a>${adButton(plan)}`;
+      wireAdButtons(usageEl, () => { form.querySelector('.alert')?.remove(); showUsage(); });
       const long = form.querySelector('option[data-premium]');
       long.disabled = !plan.premium;
       long.value = String(plan.premium ? plan.maxScenes : 8);
@@ -295,14 +296,48 @@ function showGenerating(genre, style) {
   return { close() { stop(); el.remove(); } };
 }
 
-// A friendly message for API errors, with a way to Premium when the free limit is reached.
-function showError(container, err) {
+// ---------- rewarded ads ----------
+// "Watch an ad, get a story" button, for free users in the phone apps while ads are left today.
+function adButton(plan) {
+  if (!adsSupported() || plan.premium || !plan.ads || plan.ads.left <= 0) return '';
+  return `<button type="button" class="btn ad-btn" data-act="ad">▶ ${esc(t('ads.watch', { n: formatNumber(plan.ads.perAd) }))}</button>`;
+}
+
+function wireAdButtons(root, onEarned) {
+  root.querySelectorAll('[data-act=ad]').forEach((btn) => btn.addEventListener('click', async () => {
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = t('ads.loading');
+    try {
+      const plan = await watchAd();
+      if (plan) {
+        btn.replaceWith(Object.assign(document.createElement('p'), { className: 'ok', textContent: t('ads.earned', { n: formatNumber(plan.ads?.perAd || 1) }) }));
+        onEarned?.(plan);
+        return;
+      }
+    } catch (err) {
+      console.warn('ad not shown', err);
+      btn.insertAdjacentHTML('afterend', `<p class="note">${esc(t('ads.failed'))}</p>`);
+    }
+    btn.disabled = false;
+    btn.innerHTML = label;
+  }));
+}
+
+// A friendly message for API errors, with ways to get more stories when the free limit is reached.
+function showError(container, err, onEarned) {
   let box = container.querySelector('.alert');
   if (!box) { box = document.createElement('p'); box.className = 'alert'; box.setAttribute('role', 'alert'); container.append(box); }
   const code = err?.code;
   const limit = code === 'daily_limit' || code === 'free_capacity';
   const msg = limit && !err.data?.premium ? t('error.limit') : code === 'busy' || code === 'free_capacity' ? t('error.busy') : limit ? t('error.limitPremium') : t('error.failed');
   box.innerHTML = esc(msg) + (limit && !err.data?.premium ? ` <a href="#/premium">${esc(t('common.goPremium'))}</a>` : '');
+  if (limit && !err.data?.premium && adsSupported()) {
+    getPlan({ refresh: true }).then((plan) => {
+      box.insertAdjacentHTML('beforeend', adButton(plan) || `<p class="note">${esc(t('ads.limit'))}</p>`);
+      wireAdButtons(box, () => { box.remove(); onEarned?.(); });
+    }).catch(() => {});
+  }
 }
 
 // ---------- premium ----------
@@ -316,6 +351,7 @@ function premiumView() {
         <li>${esc(t('premium.f1', { n: formatNumber(40) }))}</li>
         <li>${esc(t('premium.f2', { n: formatNumber(8) }))}</li>
         <li>${esc(t('premium.f3'))}</li>
+        <li>${esc(t('premium.noAds'))}</li>
         <li>${esc(t('premium.f4'))}</li>
       </ul>
       <div class="panel plan-box"><p class="note">${esc(t('create.working').replace(/…$/, ''))}…</p></div>

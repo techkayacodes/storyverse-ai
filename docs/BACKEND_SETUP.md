@@ -126,6 +126,31 @@ There are no sign-ins yet. Each install has its own anonymous ID. To use Premium
 
 ---
 
+## Part 5: Rewarded ads (extra free stories, phone apps)
+
+Free users get 3 stories a day. In the Android and iOS apps they can watch a short ad to earn **1 more story**, up to **5 ads a day**. Change these numbers in `server/wrangler.toml`: `FREE_DAILY_STORIES`, `STORIES_PER_AD`, `ADS_PER_DAY`. Ads only appear in the phone apps, because Google doesn't allow rewarded ads in websites or desktop apps. Premium users never see ads.
+
+Until you finish these steps, the apps show **Google's test ads**. They work for trying the feature but earn nothing.
+
+1. Sign up at https://admob.google.com with your Google account.
+2. **Apps → Add app → Android.** If the app isn't on Google Play yet, choose "No" for "Is the app listed?" and name it Storyverse. Copy the **App ID** (`ca-app-pub-…~…`).
+3. In that app, go to **Ad units → Add ad unit → Rewarded**:
+   - Name: "Extra story". Reward: amount **1**, item **story**.
+   - Under **Server-side verification**, turn it on and set the callback URL to
+     `https://storyverse-api.kayaswork.workers.dev/api/ads/ssv`
+   - Copy the **ad unit ID** (`ca-app-pub-…/…`).
+4. Repeat 2–3 for **iOS** when you're ready for the App Store.
+5. Put the IDs in the app (or send them to me and I'll do it; they aren't secret):
+   - App IDs: replace Google's test IDs in `android/app/src/main/AndroidManifest.xml` (`com.google.android.gms.ads.APPLICATION_ID`) and `ios/App/App/Info.plist` (`GADApplicationIdentifier`).
+   - Ad unit IDs: `admobRewardedAndroid` and `admobRewardedIos` in `web/js/config.js`.
+6. In `server/wrangler.toml`, set `AD_REWARD_MODE = "ssv"` and redeploy (**Actions → API → Run workflow**). From then on, Google tells the server directly when an ad was watched, so rewards can't be faked.
+7. **Privacy:** in AdMob, open **Privacy & messaging** and create a **GDPR** message (and a US states message if offered). The app shows Google's consent form automatically where it's required.
+8. In AdMob, **link the app to Google Play** once it's published, so ads can be served at full scale.
+
+New AdMob apps often show few ads for the first days, until Google reviews the app. That's normal.
+
+---
+
 ## What it costs
 
 | Item | Cost |
@@ -136,3 +161,4 @@ There are no sign-ins yet. Each install has its own anonymous ID. To use Premium
 | Google Play / App Store | They keep a share of each subscription (15% for most small developers) |
 | Stripe (web purchases) | Per-transaction fees |
 | Optional Premium AI keys | Pay per use; a story is a fraction of a cent of text |
+| AdMob | Free. Google pays *you* for ads watched |

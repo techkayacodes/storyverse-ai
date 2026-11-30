@@ -85,5 +85,11 @@
   "story.savingVideo": "동영상 만드는 중… {p}%",
   "story.videoSaved": "동영상을 저장했어요",
   "story.savePicture": "그림 저장",
-  "story.pictureSaved": "그림을 저장했어요"
+  "story.pictureSaved": "그림을 저장했어요",
+  "ads.watch": "광고 보기 · +{n}편",
+  "ads.loading": "광고를 불러오는 중…",
+  "ads.earned": "이야기 {n}편이 추가됐어요. 즐겁게 감상하세요!",
+  "ads.failed": "지금은 볼 수 있는 광고가 없어요. 나중에 다시 시도해 주세요.",
+  "ads.limit": "오늘 볼 수 있는 광고를 모두 봤어요. 내일 무료 이야기가 다시 채워져요.",
+  "premium.noAds": "광고 없음"
 }

@@ -4,6 +4,8 @@
 //   POST /api/stories                 write a new story with pictures and narration
 //   POST /api/stories/:id/continue    add a scene to your own story
 //   POST /api/stories/:id/report      flag a story for review
+//   POST /api/ads/claim               reward for a watched ad (AD_REWARD_MODE "client")
+//   GET  /api/ads/ssv                 Google's signed ad-reward callback (AD_REWARD_MODE "ssv")
 //   GET  /api/admin/reports           moderation queue (needs ADMIN_TOKEN)
 //   GET  /media/:storyId/:file        pictures and audio
 //
@@ -12,6 +14,7 @@
 
 import { writeStory, writeNextScene, paintScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace } from './ai.js';
 import { isPremium } from './billing.js';
+import { verifyGoogleCallback } from './ads.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -28,7 +31,11 @@ const CORS = {
 const json = (body, status = 200, extra = {}) => new Response(JSON.stringify(body), {
   status, headers: { 'Content-Type': 'application/json; charset=utf-8', ...CORS, ...extra },
 });
-const timing = (trace) => ({ 'Server-Timing': trace.header(), 'Access-Control-Expose-Headers': 'Server-Timing' });
+const timing = (trace) => {
+  try { return { 'Server-Timing': trace.header(), 'Access-Control-Expose-Headers': 'Server-Timing' }; } catch { return {}; }
+};
+// With the X-Debug header (used by the deploy check), step details are also returned in the body.
+const debugInfo = (req, trace) => (req.headers.get('X-Debug') === '1' ? { debug: trace.marks } : {});
 const fail = (status, error, extra = {}) => json({ error, ...extra }, status);
 const today = () => new Date().toISOString().slice(0, 10);
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
@@ -36,14 +43,49 @@ const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const userStub = (env, name) => env.USERS.get(env.USERS.idFromName(name));
 const storyStub = (env, id) => env.STORIES.get(env.STORIES.idFromName(id));
 
+// Today's allowance: free stories, plus any earned by watching ads (free users), or the premium amount.
 async function plan(env, userId, opts) {
   const user = userStub(env, `u:${userId}`);
   const premium = await isPremium(env, userId, user, opts);
+  const bonus = premium ? 0 : await user.bonus(today());
   return {
-    user, premium,
-    limit: premium ? num(env.PREMIUM_DAILY_STORIES, 40) : num(env.FREE_DAILY_STORIES, 3),
+    user, premium, bonus,
+    limit: premium ? num(env.PREMIUM_DAILY_STORIES, 40) : num(env.FREE_DAILY_STORIES, 3) + bonus,
     maxScenes: premium ? num(env.PREMIUM_MAX_SCENES, 8) : num(env.FREE_MAX_SCENES, 5),
   };
+}
+
+const adsPerDay = (env) => num(env.ADS_PER_DAY, 5);
+const storiesPerAd = (env) => num(env.STORIES_PER_AD, 1);
+
+async function usageOf(env, p, day) {
+  const watched = p.premium ? 0 : await p.user.adsWatched(day);
+  return {
+    used: await p.user.used(day), limit: p.limit, premium: p.premium,
+    ads: p.premium ? null : { left: Math.max(0, adsPerDay(env) - watched), perAd: storiesPerAd(env), mode: env.AD_REWARD_MODE || 'client' },
+  };
+}
+
+// The app reports a finished ad (only while AD_REWARD_MODE is "client").
+async function claimAd(env, userId) {
+  if ((env.AD_REWARD_MODE || 'client') !== 'client') return fail(403, 'use_ssv');
+  const day = today();
+  const p = await plan(env, userId);
+  if (p.premium) return fail(400, 'premium_has_no_ads');
+  const r = await p.user.addAdReward(day, storiesPerAd(env), adsPerDay(env));
+  if (!r.ok) return fail(429, 'ad_limit');
+  return json({ usage: await usageOf(env, await plan(env, userId), day) });
+}
+
+// Google calls this after a user finishes a rewarded ad. The user ID is the one the app
+// passed to AdMob; the request is signed by Google, so it can be trusted.
+async function adCallback(env, url) {
+  const params = await verifyGoogleCallback(url.search);
+  if (!params) return new Response('bad signature', { status: 400 });
+  const userId = params.user_id || '';
+  if (!USER_ID.test(userId)) return new Response('ok'); // test callbacks from the AdMob console have no user
+  await userStub(env, `u:${userId}`).addAdReward(today(), storiesPerAd(env), adsPerDay(env), params.transaction_id);
+  return new Response('ok');
 }
 
 // Charge one story against the user's, the IP's and (for free users) the global allowance.
@@ -118,11 +160,11 @@ async function createStory(req, env, userId) {
     };
     await storyStub(env, id).save(story, media);
     const { owner, visuals, ...publicStory } = story;
-    return json({ story: { ...publicStory, mine: true }, usage: { used: (await p.user.used(day)), limit: p.limit, premium: p.premium } }, 200, timing(trace));
+    return json({ story: { ...publicStory, mine: true }, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
   } catch (err) {
     console.error('createStory failed', err.message);
     await Promise.all(taken.map((s) => s.refund(day)));
-    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed' }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
   }
 }
 
@@ -147,7 +189,7 @@ async function continueStory(req, env, userId, id) {
     story.scenes.push(scene);
     story.visuals = [...(story.visuals || []), next.visual];
     await store.save(story, media);
-    return json({ scene, usage: { used: (await p.user.used(day)), limit: p.limit, premium: p.premium } });
+    return json({ scene, usage: await usageOf(env, p, day), ...debugInfo(req, trace) });
   } catch (err) {
     console.error('continueStory failed', err.message);
     await Promise.all(taken.map((s) => s.refund(day)));
@@ -181,6 +223,7 @@ export default {
     try {
       if (parts[0] === 'media' && parts.length === 3 && req.method === 'GET') return await media(env, parts[1], parts[2]);
       if (url.pathname === '/api/health') return json({ ok: true });
+      if (url.pathname === '/api/ads/ssv' && req.method === 'GET') return await adCallback(env, url);
 
       if (url.pathname === '/api/admin/reports') {
         if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return fail(401, 'unauthorized');
@@ -192,8 +235,9 @@ export default {
 
       if (url.pathname === '/api/me' && req.method === 'GET') {
         const p = await plan(env, userId, { fresh: url.searchParams.has('refresh') });
-        return json({ premium: p.premium, used: await p.user.used(today()), limit: p.limit, maxScenes: p.maxScenes });
+        return json({ ...(await usageOf(env, p, today())), maxScenes: p.maxScenes });
       }
+      if (url.pathname === '/api/ads/claim' && req.method === 'POST') return await claimAd(env, userId);
       if (url.pathname === '/api/stories' && req.method === 'POST') return await createStory(req, env, userId);
       if (parts[0] === 'api' && parts[1] === 'stories' && parts.length === 4 && req.method === 'POST') {
         if (parts[3] === 'continue') return await continueStory(req, env, userId, parts[2]);

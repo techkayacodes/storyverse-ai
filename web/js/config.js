@@ -13,6 +13,11 @@ export const CONFIG = {
   // The app adds the user's ID to the end of this link.
   webPurchaseLink: '',
 
+  // AdMob rewarded ad unit IDs (phone apps only). Leave empty to show Google's test ads.
+  // The AdMob *app* IDs go in android/app/src/main/AndroidManifest.xml and ios/App/App/Info.plist.
+  admobRewardedAndroid: '',   // ca-app-pub-xxxxxxxxxxxxxxxx/yyyyyyyyyy
+  admobRewardedIos: '',
+
   // Where people manage or cancel a web subscription (RevenueCat customer portal link, optional).
   webManageLink: '',
 };

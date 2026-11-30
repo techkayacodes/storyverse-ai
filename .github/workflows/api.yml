@@ -69,12 +69,13 @@ jobs:
           echo "API: $base"
           sleep 5
           curl -sf "$base/api/health"; echo
-          curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H "X-User-Id: sv-ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}" \
+          curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H "X-User-Id: sv-ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}" -H 'X-Debug: 1' \
             -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3}' \
             -D headers.txt -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
           echo "Step timings:"; grep -i '^server-timing' headers.txt | sed 's/^[^:]*: //' | tr ',' '\n' | sed 's/^ */  /'
           node -e '
             const r = require("./story.json");
+            (r.debug || []).forEach((m) => console.log(`  step ${m.name}: ${m.ms} ms ${m.ok ? "ok" : "FAILED " + (m.err || "")}`));
             if (!r.story) { console.log("No story:", JSON.stringify(r)); process.exit(1); }
             const s = r.story;
             console.log("Title:", s.title, "|", s.titleEn || "");

@@ -85,5 +85,11 @@
   "story.savingVideo": "正在制作视频……{p}%",
   "story.videoSaved": "视频已保存",
   "story.savePicture": "保存图片",
-  "story.pictureSaved": "图片已保存"
+  "story.pictureSaved": "图片已保存",
+  "ads.watch": "看广告 · +{n} 个故事",
+  "ads.loading": "正在加载广告……",
+  "ads.earned": "已增加 {n} 个故事，尽情享受！",
+  "ads.failed": "暂时没有可播放的广告，请稍后再试。",
+  "ads.limit": "今天观看广告的次数已达上限，明天会有更多免费故事。",
+  "premium.noAds": "无广告"
 }

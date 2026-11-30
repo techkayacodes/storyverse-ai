@@ -85,5 +85,11 @@
   "story.savingVideo": "Đang tạo video… {p}%",
   "story.videoSaved": "Đã lưu video",
   "story.savePicture": "Lưu ảnh",
-  "story.pictureSaved": "Đã lưu ảnh"
+  "story.pictureSaved": "Đã lưu ảnh",
+  "ads.watch": "Xem quảng cáo · +{n} truyện",
+  "ads.loading": "Đang tải quảng cáo…",
+  "ads.earned": "Đã thêm {n} truyện. Chúc bạn vui!",
+  "ads.failed": "Hiện chưa có quảng cáo. Vui lòng thử lại sau.",
+  "ads.limit": "Bạn đã xem tối đa quảng cáo hôm nay. Ngày mai sẽ có thêm truyện miễn phí.",
+  "premium.noAds": "Không quảng cáo"
 }

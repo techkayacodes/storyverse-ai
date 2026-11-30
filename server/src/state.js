@@ -13,6 +13,28 @@ export class UserState extends DurableObject {
     return { ok: true, used: used + 1, limit };
   }
 
+  // Extra stories earned today by watching rewarded ads.
+  async bonus(day) {
+    return (await this.ctx.storage.get(`bonus:${day}`)) || 0;
+  }
+
+  async adsWatched(day) {
+    return (await this.ctx.storage.get(`ads:${day}`)) || 0;
+  }
+
+  // Record one watched ad. `txId` (from Google's verification callback) makes repeats harmless.
+  async addAdReward(day, perAd, maxAds, txId) {
+    if (txId) {
+      if (await this.ctx.storage.get(`tx:${txId}`)) return { ok: true, duplicate: true };
+      await this.ctx.storage.put(`tx:${txId}`, Date.now());
+    }
+    const ads = (await this.ctx.storage.get(`ads:${day}`)) || 0;
+    if (ads >= maxAds) return { ok: false, ads };
+    await this.ctx.storage.put(`ads:${day}`, ads + 1);
+    await this.ctx.storage.put(`bonus:${day}`, ((await this.ctx.storage.get(`bonus:${day}`)) || 0) + perAd);
+    return { ok: true, ads: ads + 1 };
+  }
+
   // Give a story back when generation failed, so users aren't charged for errors.
   async refund(day) {
     const used = (await this.ctx.storage.get(`used:${day}`)) || 0;
