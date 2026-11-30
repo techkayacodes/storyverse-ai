@@ -77,5 +77,13 @@
   "error.busy": "Сейчас многие создают истории. Попробуйте через минуту.",
   "error.failed": "При написании истории что-то пошло не так. Попробуйте ещё раз.",
   "create.long": "Длинная ({n} сцен)",
-  "common.goPremium": "Больше с Премиум"
+  "common.goPremium": "Больше с Премиум",
+  "gen.painting": "Рисуем картинки…",
+  "gen.voice": "Записываем озвучку…",
+  "gen.almost": "Почти готово…",
+  "story.saveVideo": "Сохранить видео",
+  "story.savingVideo": "Создаём видео… {p}%",
+  "story.videoSaved": "Видео сохранено",
+  "story.savePicture": "Сохранить картинку",
+  "story.pictureSaved": "Картинка сохранена"
 }

@@ -77,5 +77,13 @@
   "error.busy": "Watu wengi wanaunda hadithi sasa hivi. Jaribu tena baada ya dakika moja.",
   "error.failed": "Kuna tatizo lililotokea wakati wa kuandika hadithi yako. Jaribu tena.",
   "create.long": "Ndefu (matukio {n})",
-  "common.goPremium": "Pata zaidi ukiwa na Premium"
+  "common.goPremium": "Pata zaidi ukiwa na Premium",
+  "gen.painting": "Tunachora picha…",
+  "gen.voice": "Tunarekodi usimulizi…",
+  "gen.almost": "Karibu tayari…",
+  "story.saveVideo": "Hifadhi video",
+  "story.savingVideo": "Tunatengeneza video yako… {p}%",
+  "story.videoSaved": "Video imehifadhiwa",
+  "story.savePicture": "Hifadhi picha",
+  "story.pictureSaved": "Picha imehifadhiwa"
 }

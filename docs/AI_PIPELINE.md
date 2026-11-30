@@ -24,7 +24,7 @@ Every request carries the install ID in `X-User-Id`. Errors use `{ error }` with
 1. Check the plan (RevenueCat, cached for 10 minutes) and take one story from today's allowance. Free users also count against the per-IP and global caps. The story is refunded if anything below fails.
 2. **Text:** Gemini with a JSON schema returns a title and, per scene, `text` written directly in the story language, an `en` translation and an English `visual` description. The system prompt keeps stories family-friendly. Providers are tried in order: OpenAI (premium, if configured), paid Gemini (premium, if configured), free Gemini, then a Workers AI model as a fallback.
 3. **Pictures:** Workers AI (FLUX schnell) paints each scene from `visual` plus a style preset. They run in parallel. If one fails, that scene uses the app's drawn art.
-4. **Narration:** Workers AI MeloTTS for English, Spanish, French, Chinese, Japanese and Korean. For other languages the app uses the device's voice.
+4. **Narration:** Premium users get Workers AI narration (Deepgram Aura 2) for English stories. Everyone else, and every other language, hears the device's built-in voice. Cloudflare retired MeloTTS on 20 November 2026.
 5. The story and its media are saved in a Durable Object (Cloudflare's built-in storage, no database to set up) and served from `/media/...`.
 
 ## Video

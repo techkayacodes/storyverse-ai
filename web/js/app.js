@@ -4,6 +4,17 @@ import { SAMPLE_STORIES } from './stories.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
+import { canRecordVideo, recordStory, saveBlob, pictureBlob, fileNameFor } from './video.js';
+
+// Small inline icons for the player controls.
+const ICON = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
+  sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  translate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8M8 3v2m2.5 0c-.8 4-3.5 7-6.5 8.5M6 9c1 2 3 3.5 5 4.5"/><path d="M12.5 21l4-9 4 9m-6.8-3h5.6"/></svg>',
+  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
+  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>',
+};
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
 const STYLES = ['watercolor', 'anime', 'cinematic', 'storybook'];
@@ -133,7 +144,7 @@ function homeView() {
       <div class="hero-copy">
         <h1>${esc(t('hero.title'))}</h1>
         <p>${esc(t('hero.subtitle'))}</p>
-        <a class="btn primary" href="#/create">${esc(t('hero.cta'))}</a>
+        <div class="hero-actions"><a class="btn primary big" href="#/create">✦ ${esc(t('hero.cta'))}</a></div>
       </div>
       <div class="hero-art"><canvas aria-hidden="true"></canvas></div>
     </section>
@@ -197,8 +208,10 @@ function createView() {
               <span>${esc(t(`style.${s}`))}</span>
             </label>`).join('')}</div>
         </fieldset>
-        <p class="usage" hidden></p>
-        <button class="btn primary" type="submit">${esc(t('create.submit'))}</button>
+        <div class="submit-bar">
+          <button class="btn primary big block" type="submit">✦ ${esc(t('create.submit'))}</button>
+          <p class="usage" hidden></p>
+        </div>
         ${isDemo() ? `<p class="note">${esc(t('create.demo'))}</p>` : ''}
       </form>
     </section>`;
@@ -219,7 +232,7 @@ function createView() {
     e.preventDefault();
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
-    btn.textContent = t('create.working');
+    const overlay = showGenerating(form.elements.genre.value, form.elements['style'].value);
     try {
       // Read through form.elements: form.lang and form.style are built-in element properties.
       const f = form.elements;
@@ -228,11 +241,12 @@ function createView() {
         style: f['style'].value, scenes: Number(f.scenes.value),
       });
       saveMine([story, ...loadMine()]);
+      overlay.close();
       location.hash = `#/story/${story.id}`;
     } catch (err) {
       console.warn('story not created:', err.code || err);
+      overlay.close();
       btn.disabled = false;
-      btn.textContent = t('create.submit');
       showError(form, err);
       showUsage();
     }
@@ -256,6 +270,29 @@ function createView() {
     } catch (err) { console.warn('plan unavailable', err); }
   }
   showUsage();
+}
+
+// Full-screen "making your story" screen with moving art and changing status lines.
+function showGenerating(genre, style) {
+  const el = document.createElement('div');
+  el.className = 'gen';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<div class="gen-art"><canvas aria-hidden="true"></canvas></div>
+    <p class="gen-step"></p><div class="gen-bar"><i></i></div>`;
+  document.body.append(el);
+  const canvas = el.querySelector('canvas');
+  const art = [0, 1, 2].map((i) => buildScene(`gen-${Date.now()}-${i}`, genre, style));
+  const steps = [t('create.working'), t('gen.painting'), t('gen.voice'), t('gen.almost')];
+  const stepEl = el.querySelector('.gen-step');
+  const t0 = performance.now() / 1000;
+  const stop = animate((now) => {
+    const e = now - t0;
+    const [ctx, w, h] = fitCanvas(canvas);
+    drawScene(ctx, w, h, art[Math.floor(e / 4) % art.length], e % 4);
+    const step = steps[Math.min(steps.length - 1, Math.floor(e / 5))];
+    if (stepEl.textContent !== step) stepEl.textContent = step;
+  });
+  return { close() { stop(); el.remove(); } };
 }
 
 // A friendly message for API errors, with a way to Premium when the free limit is reached.
@@ -364,16 +401,27 @@ function storyView(id) {
   let sceneStart = performance.now() / 1000;
   let scenes = story.scenes.map((_, i) => sceneFor(story, i));
 
+  const videoOk = canRecordVideo();
   view.innerHTML = `
     <section class="player-wrap">
-      <div class="player" tabindex="0">
-        <canvas aria-hidden="true"></canvas>
-        <div class="segments"></div>
-        <button class="tap prev" aria-label="‹"></button>
-        <button class="tap next" aria-label="›"></button>
-        <div class="caption">
-          <p class="caption-text" lang="${lang.code}" dir="${lang.dir}"></p>
-          <p class="caption-en" lang="en" dir="ltr" hidden></p>
+      <div class="stage">
+        <div class="player" tabindex="0">
+          <canvas aria-hidden="true"></canvas>
+          <div class="segments"></div>
+          <button class="tap prev" aria-label="‹"></button>
+          <button class="tap next" aria-label="›"></button>
+          <div class="caption">
+            <p class="caption-text" lang="${lang.code}" dir="${lang.dir}"></p>
+            <p class="caption-en" lang="en" dir="ltr" hidden></p>
+          </div>
+          <div class="dock">
+            <button class="icon-btn" data-act="narrate" aria-pressed="false" aria-label="${esc(t('story.narrate'))}" title="${esc(t('story.narrate'))}">${ICON.sound}</button>
+            ${hasTranslation ? `<button class="icon-btn" data-act="translate" aria-pressed="false" aria-label="${esc(t('story.translation'))}" title="${esc(t('story.translation'))}">${ICON.translate}</button>` : ''}
+            <button class="icon-btn main" data-act="play"></button>
+            <button class="icon-btn" data-act="picture" aria-label="${esc(t('story.savePicture'))}" title="${esc(t('story.savePicture'))}">${ICON.image}</button>
+            ${videoOk ? `<button class="icon-btn" data-act="video" aria-label="${esc(t('story.saveVideo'))}" title="${esc(t('story.saveVideo'))}">${ICON.video}</button>` : ''}
+          </div>
+          <p class="toast" hidden></p>
         </div>
       </div>
       <aside class="story-info">
@@ -381,11 +429,7 @@ function storyView(id) {
         <h1 lang="${lang.code}" dir="${lang.dir}">${esc(story.title)}</h1>
         ${story.titleEn && story.titleEn !== story.title ? `<p class="card-sub" lang="en" dir="ltr">${esc(story.titleEn)}</p>` : ''}
         <p class="meta">${esc(t('story.original', { lang: languageName(story.lang) }))}${story.author ? ` · ${esc(t('card.by', { name: story.author }))}` : ''}</p>
-        <div class="controls">
-          <button class="btn" data-act="play"></button>
-          <button class="btn" data-act="narrate" aria-pressed="false">🔊 ${esc(t('story.narrate'))}</button>
-          ${hasTranslation ? `<button class="btn" data-act="translate" aria-pressed="false">${esc(t('story.translation'))}</button>` : ''}
-        </div>
+        ${videoOk ? `<div class="actions"><button class="btn" data-act="video2">${ICON.video.replace('<svg', '<svg width="20" height="20"')} ${esc(t('story.saveVideo'))}</button></div>` : ''}
         <ol class="scene-list"></ol>
         ${story.mine ? `<button class="btn primary" data-act="continue">${esc(t('story.continue'))}</button>` : ''}
         ${story.mine ? '' : `<button class="link-btn" data-act="report">⚑ ${esc(t('story.report'))}</button>`}
@@ -406,12 +450,22 @@ function storyView(id) {
     list.innerHTML = story.scenes.map((s, i) => `
       <li data-i="${i}">
         <button>
-          <span class="scene-n">${esc(t('story.scene', { n: formatNumber(i + 1) }))}</span>
-          <span lang="${lang.code}" dir="${lang.dir}">${esc(s.text)}</span>
-          ${showEn && s.en ? `<span class="en" lang="en" dir="ltr">${esc(s.en)}</span>` : ''}
+          <span class="thumb"><canvas aria-hidden="true"></canvas></span>
+          <span class="txt">
+            <span class="scene-n">${esc(t('story.scene', { n: formatNumber(i + 1) }))}</span>
+            <span lang="${lang.code}" dir="${lang.dir}">${esc(s.text)}</span>
+            ${showEn && s.en ? `<span class="en" lang="en" dir="ltr">${esc(s.en)}</span>` : ''}
+          </span>
         </button>
       </li>`).join('');
-    list.querySelectorAll('li').forEach((li) => li.addEventListener('click', () => go(Number(li.dataset.i))));
+    list.querySelectorAll('li').forEach((li) => {
+      const i = Number(li.dataset.i);
+      li.addEventListener('click', () => { go(i); if (window.innerWidth <= 760) window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      const c = li.querySelector('canvas');
+      const paint = () => { const [ctx, w, h] = fitCanvas(c); scenes[i](ctx, w, h, 0.5); };
+      requestAnimationFrame(paint);
+      if (story.scenes[i].image) getImage(story.scenes[i].image, paint);
+    });
     sync();
   }
 
@@ -421,7 +475,8 @@ function storyView(id) {
     capEn.textContent = s.en || '';
     capEn.hidden = !(showEn && s.en);
     list.querySelectorAll('li').forEach((li, i) => li.classList.toggle('on', i === index));
-    playBtn.textContent = playing ? `❚❚ ${t('story.pause')}` : `▶ ${t('story.play')}`;
+    playBtn.innerHTML = playing ? ICON.pause : ICON.play;
+    playBtn.setAttribute('aria-label', playing ? t('story.pause') : t('story.play'));
     segs.querySelectorAll('span').forEach((seg, i) => seg.classList.toggle('done', i < index));
   }
 
@@ -509,6 +564,74 @@ function storyView(id) {
     await reportStory(story);
     btn.textContent = t('story.reported');
   });
+  // Swipe left/right on the player to change scene (mirrored for right-to-left stories).
+  const player = view.querySelector('.player');
+  let swipe = null;
+  player.addEventListener('pointerdown', (e) => { swipe = { x: e.clientX, y: e.clientY }; });
+  player.addEventListener('pointerup', (e) => {
+    if (!swipe) return;
+    const dx = e.clientX - swipe.x;
+    const dy = e.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+      const forward = (dx < 0) !== (document.documentElement.dir === 'rtl');
+      go(index + (forward ? 1 : -1));
+    }
+  });
+
+  // Saving pictures and videos.
+  const toast = view.querySelector('.toast');
+  let toastTimer;
+  function showToast(text, sticky = false) {
+    toast.hidden = false;
+    toast.textContent = text;
+    clearTimeout(toastTimer);
+    if (!sticky) toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+  }
+  view.querySelector('[data-act=picture]').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      const blob = await pictureBlob(story.scenes[index], scenes[index]);
+      const ext = blob.type.includes('png') ? 'png' : 'jpg';
+      await saveBlob(blob, fileNameFor(story, ext, `scene-${index + 1}`));
+      showToast(t('story.pictureSaved'));
+    } catch (err) { console.warn('picture not saved', err); showToast(t('error.failed')); }
+    btn.disabled = false;
+  });
+  let recording = false;
+  async function saveVideo() {
+    if (recording) return;
+    recording = true;
+    const buttons = view.querySelectorAll('[data-act=video], [data-act=video2]');
+    buttons.forEach((b) => { b.disabled = true; });
+    const wasPlaying = playing;
+    playing = false;
+    stopAudio();
+    try {
+      showToast(t('story.savingVideo', { p: formatNumber(0) }), true);
+      const blob = await recordStory({
+        story,
+        painters: scenes,
+        durations: story.scenes.map((_, i) => Math.min(8, duration(i))),
+        dir: lang.dir,
+        onProgress: (p) => { toast.textContent = t('story.savingVideo', { p: formatNumber(Math.round(p * 100)) }); },
+      });
+      const ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+      await saveBlob(blob, fileNameFor(story, ext));
+      showToast(t('story.videoSaved'));
+    } catch (err) {
+      console.warn('video not saved', err);
+      showToast(t('error.failed'));
+    }
+    recording = false;
+    buttons.forEach((b) => { b.disabled = false; });
+    playing = wasPlaying;
+    sceneStart = performance.now() / 1000 - pausedAt;
+    sync();
+  }
+  view.querySelectorAll('[data-act=video], [data-act=video2]').forEach((b) => b.addEventListener('click', saveVideo));
+
   const onKey = (e) => {
     if (e.key === 'ArrowRight') go(index + (lang.dir === 'rtl' ? -1 : 1));
     if (e.key === 'ArrowLeft') go(index + (lang.dir === 'rtl' ? 1 : -1));
@@ -524,6 +647,7 @@ function route() {
   resetView();
   renderShell();
   const [, name, id] = location.hash.split('/');
+  document.body.classList.toggle('story-page', name === 'story');
   if (name === 'create') createView();
   else if (name === 'mine') mineView();
   else if (name === 'premium') premiumView();

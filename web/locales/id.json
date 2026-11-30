@@ -77,5 +77,13 @@
   "error.busy": "Banyak orang sedang membuat cerita. Coba lagi sebentar lagi.",
   "error.failed": "Terjadi masalah saat menulis ceritamu. Coba lagi.",
   "create.long": "Panjang ({n} adegan)",
-  "common.goPremium": "Dapatkan lebih dengan Premium"
+  "common.goPremium": "Dapatkan lebih dengan Premium",
+  "gen.painting": "Melukis gambar…",
+  "gen.voice": "Merekam narasi…",
+  "gen.almost": "Hampir siap…",
+  "story.saveVideo": "Simpan video",
+  "story.savingVideo": "Membuat videomu… {p}%",
+  "story.videoSaved": "Video tersimpan",
+  "story.savePicture": "Simpan gambar",
+  "story.pictureSaved": "Gambar tersimpan"
 }

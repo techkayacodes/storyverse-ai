@@ -77,5 +77,13 @@
   "error.busy": "Beaucoup de personnes créent des histoires en ce moment. Réessayez dans une minute.",
   "error.failed": "Un problème est survenu pendant l'écriture. Veuillez réessayer.",
   "create.long": "Longue ({n} scènes)",
-  "common.goPremium": "Plus avec Premium"
+  "common.goPremium": "Plus avec Premium",
+  "gen.painting": "Peinture des images…",
+  "gen.voice": "Enregistrement de la narration…",
+  "gen.almost": "Presque prêt…",
+  "story.saveVideo": "Enregistrer la vidéo",
+  "story.savingVideo": "Création de votre vidéo… {p} %",
+  "story.videoSaved": "Vidéo enregistrée",
+  "story.savePicture": "Enregistrer l'image",
+  "story.pictureSaved": "Image enregistrée"
 }

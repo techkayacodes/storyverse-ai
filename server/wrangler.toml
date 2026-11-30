@@ -46,7 +46,12 @@ FALLBACK_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # Workers AI,
 IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 FREE_IMAGE_STEPS = "4"
 PREMIUM_IMAGE_STEPS = "8"
-TTS_MODEL = "@cf/myshell-ai/melotts"
+# Server narration. MeloTTS was retired on 2026-11-20; Deepgram Aura 2 replaces it.
+# Aura uses a lot of the free daily allowance, so it is for premium users only by default;
+# everyone else hears the device's built-in voice (free, and more languages).
+TTS_MODEL = "@cf/deepgram/aura-2-en"
+TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
+TTS_PREMIUM_ONLY = "1"
 
 # RevenueCat entitlement identifier that means "premium".
 PREMIUM_ENTITLEMENT = "premium"

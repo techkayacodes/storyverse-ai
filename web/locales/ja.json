@@ -77,5 +77,13 @@
   "error.busy": "ただいま多くの方が物語をつくっています。1分ほどしてからもう一度お試しください。",
   "error.failed": "物語を書く途中で問題が起きました。もう一度お試しください。",
   "create.long": "長編（{n} シーン）",
-  "common.goPremium": "プレミアムでもっと"
+  "common.goPremium": "プレミアムでもっと",
+  "gen.painting": "イラストを描いています…",
+  "gen.voice": "ナレーションを録音しています…",
+  "gen.almost": "もうすぐです…",
+  "story.saveVideo": "動画を保存",
+  "story.savingVideo": "動画を作成中… {p}%",
+  "story.videoSaved": "動画を保存しました",
+  "story.savePicture": "画像を保存",
+  "story.pictureSaved": "画像を保存しました"
 }

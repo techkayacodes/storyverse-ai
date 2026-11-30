@@ -10,8 +10,6 @@ const LANGUAGE_NAMES = {
 };
 export const SUPPORTED_LANGS = Object.keys(LANGUAGE_NAMES);
 
-// Languages the free Workers AI voice (MeloTTS) can speak. Others use the device's voice.
-const TTS_LANGS = { en: 'en', es: 'es', fr: 'fr', zh: 'zh', ja: 'ja', ko: 'ko' };
 
 const STYLE_PROMPTS = {
   watercolor: 'soft watercolor painting, gentle washes, paper texture',
@@ -199,10 +197,12 @@ export async function paintScene(env, { visual, style, genre }, premium, trace) 
 }
 
 // Narration, for the languages the free voice supports. Returns MP3 bytes or null.
-export async function narrateScene(env, { text, lang }, trace) {
-  if (env.MOCK_AI || !TTS_LANGS[lang]) return null;
+export async function narrateScene(env, { text, lang }, premium, trace) {
+  const langs = String(env.TTS_LANGS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (env.MOCK_AI || !env.TTS_MODEL || !langs.includes(lang)) return null;
+  if (env.TTS_PREMIUM_ONLY === '1' && !premium) return null;
   const run = async () => {
-    const out = await withTimeout(env.AI.run(env.TTS_MODEL, { prompt: text, lang: TTS_LANGS[lang] }), 25000, 'voice');
+    const out = await withTimeout(env.AI.run(env.TTS_MODEL, { text }), 25000, 'voice');
     // Depending on the model version the audio comes back as base64 or as raw bytes.
     if (typeof out?.audio === 'string') return { type: 'audio/mpeg', data: base64ToBytes(out.audio) };
     if (out instanceof ReadableStream) return { type: 'audio/mpeg', data: new Uint8Array(await new Response(out).arrayBuffer()) };

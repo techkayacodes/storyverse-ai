@@ -77,5 +77,13 @@
   "error.busy": "现在创作故事的人很多，请稍等一分钟再试。",
   "error.failed": "写故事时出了点问题，请再试一次。",
   "create.long": "长篇（{n} 个场景）",
-  "common.goPremium": "升级高级版获取更多"
+  "common.goPremium": "升级高级版获取更多",
+  "gen.painting": "正在绘制图片……",
+  "gen.voice": "正在录制旁白……",
+  "gen.almost": "马上就好……",
+  "story.saveVideo": "保存视频",
+  "story.savingVideo": "正在制作视频……{p}%",
+  "story.videoSaved": "视频已保存",
+  "story.savePicture": "保存图片",
+  "story.pictureSaved": "图片已保存"
 }

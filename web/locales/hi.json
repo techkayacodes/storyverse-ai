@@ -77,5 +77,13 @@
   "error.busy": "अभी बहुत लोग कहानियाँ बना रहे हैं। एक मिनट बाद फिर कोशिश करें।",
   "error.failed": "कहानी लिखते समय कुछ गड़बड़ हुई। कृपया फिर कोशिश करें।",
   "create.long": "लंबी ({n} दृश्य)",
-  "common.goPremium": "प्रीमियम के साथ और पाएँ"
+  "common.goPremium": "प्रीमियम के साथ और पाएँ",
+  "gen.painting": "चित्र बनाए जा रहे हैं…",
+  "gen.voice": "आवाज़ रिकॉर्ड हो रही है…",
+  "gen.almost": "बस तैयार है…",
+  "story.saveVideo": "वीडियो सहेजें",
+  "story.savingVideo": "आपका वीडियो बन रहा है… {p}%",
+  "story.videoSaved": "वीडियो सहेजा गया",
+  "story.savePicture": "चित्र सहेजें",
+  "story.pictureSaved": "चित्र सहेजा गया"
 }

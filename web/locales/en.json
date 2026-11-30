@@ -77,5 +77,13 @@
   "error.busy": "Lots of people are creating stories right now. Please try again in a minute.",
   "error.failed": "Something went wrong writing your story. Please try again.",
   "create.long": "Long ({n} scenes)",
-  "common.goPremium": "Get more with Premium"
+  "common.goPremium": "Get more with Premium",
+  "gen.painting": "Painting the pictures…",
+  "gen.voice": "Recording the narration…",
+  "gen.almost": "Almost ready…",
+  "story.saveVideo": "Save video",
+  "story.savingVideo": "Making your video… {p}%",
+  "story.videoSaved": "Video saved",
+  "story.savePicture": "Save picture",
+  "story.pictureSaved": "Picture saved"
 }

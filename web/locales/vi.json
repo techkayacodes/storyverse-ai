@@ -77,5 +77,13 @@
   "error.busy": "Hiện có rất nhiều người đang tạo truyện. Vui lòng thử lại sau một phút.",
   "error.failed": "Đã có lỗi khi viết truyện của bạn. Vui lòng thử lại.",
   "create.long": "Dài ({n} cảnh)",
-  "common.goPremium": "Nhận thêm với Premium"
+  "common.goPremium": "Nhận thêm với Premium",
+  "gen.painting": "Đang vẽ tranh…",
+  "gen.voice": "Đang ghi âm lời kể…",
+  "gen.almost": "Sắp xong rồi…",
+  "story.saveVideo": "Lưu video",
+  "story.savingVideo": "Đang tạo video… {p}%",
+  "story.videoSaved": "Đã lưu video",
+  "story.savePicture": "Lưu ảnh",
+  "story.pictureSaved": "Đã lưu ảnh"
 }

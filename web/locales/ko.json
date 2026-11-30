@@ -77,5 +77,13 @@
   "error.busy": "지금 많은 분이 이야기를 만들고 있어요. 1분 후에 다시 시도해 주세요.",
   "error.failed": "이야기를 쓰는 중에 문제가 생겼어요. 다시 시도해 주세요.",
   "create.long": "길게 ({n}장면)",
-  "common.goPremium": "프리미엄으로 더 즐기기"
+  "common.goPremium": "프리미엄으로 더 즐기기",
+  "gen.painting": "그림을 그리고 있어요…",
+  "gen.voice": "내레이션을 녹음하고 있어요…",
+  "gen.almost": "거의 다 됐어요…",
+  "story.saveVideo": "동영상 저장",
+  "story.savingVideo": "동영상 만드는 중… {p}%",
+  "story.videoSaved": "동영상을 저장했어요",
+  "story.savePicture": "그림 저장",
+  "story.pictureSaved": "그림을 저장했어요"
 }

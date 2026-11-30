@@ -77,5 +77,13 @@
   "error.busy": "Şu an çok kişi hikâye oluşturuyor. Lütfen bir dakika sonra tekrar deneyin.",
   "error.failed": "Hikâyeniz yazılırken bir sorun oluştu. Lütfen tekrar deneyin.",
   "create.long": "Uzun ({n} sahne)",
-  "common.goPremium": "Premium ile daha fazlası"
+  "common.goPremium": "Premium ile daha fazlası",
+  "gen.painting": "Resimler çiziliyor…",
+  "gen.voice": "Seslendirme kaydediliyor…",
+  "gen.almost": "Neredeyse hazır…",
+  "story.saveVideo": "Videoyu kaydet",
+  "story.savingVideo": "Videonuz hazırlanıyor… %{p}",
+  "story.videoSaved": "Video kaydedildi",
+  "story.savePicture": "Resmi kaydet",
+  "story.pictureSaved": "Resim kaydedildi"
 }

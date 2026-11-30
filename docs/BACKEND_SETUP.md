@@ -14,7 +14,7 @@ App (web, desktop, Android, iOS)
 Storyverse API  (Cloudflare Worker, folder server/, free plan)
    ├─ story text ─────► Gemini API (free tier)        ← premium: a stronger model
    ├─ pictures ───────► Cloudflare Workers AI (free daily allowance)
-   ├─ narration ──────► Cloudflare Workers AI (en, es, fr, zh, ja, ko; other languages use the device voice)
+   ├─ narration ──────► Premium, English: Workers AI (Aura 2). Others: the device's own voice
    └─ "is this user premium?" ─► RevenueCat (tracks Google Play, App Store and web subscriptions)
 ```
 
@@ -61,7 +61,7 @@ On the free tier, Google may use what's sent to it to improve its products. The 
 3. Open the finished run. Near the end of the **Deploy to Cloudflare** step there's a line like `https://storyverse-api.<subdomain>.workers.dev`. Check that `/api/health` on that address says `{"ok":true}`.
 4. Put that address in `web/js/config.js` as `apiBase`, then commit. Or send it to me and I'll do it. The next app builds now make real stories.
 
-**After the first real story, check:** that the text is in the right language, that each scene has a picture, and that narration plays for English, Spanish, French, Chinese, Japanese and Korean. If pictures are missing, the image model may need Cloudflare's paid plan. Its error appears in the Worker's logs (Cloudflare dashboard → Workers → storyverse-api → **Logs**). The app still works with its drawn art meanwhile. Model names are set in `server/wrangler.toml`, so new models need no code changes.
+**After the first real story, check:** that the text is in the right language, that each scene has a picture, and that Read aloud plays (device voice for free users, server voice for Premium English stories). If pictures are missing, the image model may need Cloudflare's paid plan. Its error appears in the Worker's logs (Cloudflare dashboard → Workers → storyverse-api → **Logs**). The app still works with its drawn art meanwhile. Model names are set in `server/wrangler.toml`, so new models need no code changes.
 
 ### Reviewing reports
 

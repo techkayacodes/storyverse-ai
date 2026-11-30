@@ -1,7 +1,7 @@
 {
   "name": "storyverse",
   "productName": "Storyverse",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Turn an idea into an illustrated story with moving scenes, in your own language.",
   "author": "techkayacodes",
   "license": "MIT",
@@ -26,7 +26,9 @@
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.3",
+    "@capacitor/filesystem": "8.1.6",
     "@capacitor/ios": "8.6.3",
+    "@capacitor/share": "8.0.3",
     "@revenuecat/purchases-capacitor": "15.0.0"
   },
   "devDependencies": {

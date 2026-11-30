@@ -77,5 +77,13 @@
   "error.busy": "الان افراد زیادی در حال ساختن داستان هستند. یک دقیقه دیگر دوباره امتحان کنید.",
   "error.failed": "هنگام نوشتن داستان مشکلی پیش آمد. دوباره امتحان کنید.",
   "create.long": "بلند ({n} صحنه)",
-  "common.goPremium": "بیشتر با پریمیوم"
+  "common.goPremium": "بیشتر با پریمیوم",
+  "gen.painting": "در حال کشیدن تصاویر…",
+  "gen.voice": "در حال ضبط روایت…",
+  "gen.almost": "تقریباً آماده است…",
+  "story.saveVideo": "ذخیره‌ی ویدیو",
+  "story.savingVideo": "در حال ساخت ویدیو… {p}٪",
+  "story.videoSaved": "ویدیو ذخیره شد",
+  "story.savePicture": "ذخیره‌ی تصویر",
+  "story.pictureSaved": "تصویر ذخیره شد"
 }

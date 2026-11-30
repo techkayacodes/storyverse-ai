@@ -77,5 +77,13 @@
   "error.busy": "এখন অনেকে গল্প তৈরি করছেন। এক মিনিট পরে আবার চেষ্টা করুন।",
   "error.failed": "গল্প লিখতে সমস্যা হয়েছে। আবার চেষ্টা করুন।",
   "create.long": "দীর্ঘ ({n}টি দৃশ্য)",
-  "common.goPremium": "প্রিমিয়ামে আরও পান"
+  "common.goPremium": "প্রিমিয়ামে আরও পান",
+  "gen.painting": "ছবি আঁকা হচ্ছে…",
+  "gen.voice": "কণ্ঠ রেকর্ড হচ্ছে…",
+  "gen.almost": "প্রায় তৈরি…",
+  "story.saveVideo": "ভিডিও সংরক্ষণ করুন",
+  "story.savingVideo": "আপনার ভিডিও তৈরি হচ্ছে… {p}%",
+  "story.videoSaved": "ভিডিও সংরক্ষিত হয়েছে",
+  "story.savePicture": "ছবি সংরক্ষণ করুন",
+  "story.pictureSaved": "ছবি সংরক্ষিত হয়েছে"
 }

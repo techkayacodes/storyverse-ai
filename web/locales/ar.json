@@ -77,5 +77,13 @@
   "error.busy": "كثيرون ينشئون قصصًا الآن. حاول مجددًا بعد دقيقة.",
   "error.failed": "حدث خطأ أثناء كتابة قصتك. حاول مرة أخرى.",
   "create.long": "طويلة ({n} مشاهد)",
-  "common.goPremium": "احصل على المزيد مع بريميوم"
+  "common.goPremium": "احصل على المزيد مع بريميوم",
+  "gen.painting": "جارٍ رسم الصور…",
+  "gen.voice": "جارٍ تسجيل السرد…",
+  "gen.almost": "أوشكنا على الانتهاء…",
+  "story.saveVideo": "حفظ الفيديو",
+  "story.savingVideo": "جارٍ إنشاء الفيديو… {p}%",
+  "story.videoSaved": "تم حفظ الفيديو",
+  "story.savePicture": "حفظ الصورة",
+  "story.pictureSaved": "تم حفظ الصورة"
 }

@@ -77,5 +77,13 @@
   "error.busy": "Gerade erstellen sehr viele Leute Geschichten. Bitte versuch es in einer Minute erneut.",
   "error.failed": "Beim Schreiben deiner Geschichte ist etwas schiefgelaufen. Bitte versuch es erneut.",
   "create.long": "Lang ({n} Szenen)",
-  "common.goPremium": "Mehr mit Premium"
+  "common.goPremium": "Mehr mit Premium",
+  "gen.painting": "Bilder werden gemalt…",
+  "gen.voice": "Erzählstimme wird aufgenommen…",
+  "gen.almost": "Fast fertig…",
+  "story.saveVideo": "Video speichern",
+  "story.savingVideo": "Dein Video wird erstellt… {p} %",
+  "story.videoSaved": "Video gespeichert",
+  "story.savePicture": "Bild speichern",
+  "story.pictureSaved": "Bild gespeichert"
 }

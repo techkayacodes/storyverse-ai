@@ -70,7 +70,7 @@ async function takeAllowance(env, req, p, day, taken) {
 async function addMedia(env, origin, storyId, index, scene, meta, premium, media, trace) {
   const [image, audio] = await Promise.all([
     paintScene(env, { visual: scene.visual, style: meta.style, genre: meta.genre }, premium, trace),
-    narrateScene(env, { text: scene.text, lang: meta.lang }, trace),
+    narrateScene(env, { text: scene.text, lang: meta.lang }, premium, trace),
   ]);
   const out = { text: scene.text };
   if (scene.en && meta.lang !== 'en') out.en = scene.en;
