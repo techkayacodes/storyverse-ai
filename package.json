@@ -1,0 +1,81 @@
+{
+  "name": "storyverse",
+  "productName": "Storyverse",
+  "version": "0.1.0",
+  "description": "Turn an idea into an illustrated story with moving scenes, in your own language.",
+  "author": "techkayacodes",
+  "license": "MIT",
+  "private": true,
+  "main": "desktop/main.cjs",
+  "scripts": {
+    "postinstall": "node -e \"require('fs').copyFileSync('node_modules/@capacitor/core/dist/capacitor.js','web/js/vendor/capacitor.js')\"",
+    "web": "npx --yes serve@14.2.4 web -l 8000",
+    "desktop": "electron .",
+    "desktop:build": "electron-builder",
+    "desktop:build:win": "electron-builder --win",
+    "desktop:build:mac": "electron-builder --mac",
+    "desktop:build:linux": "electron-builder --linux",
+    "mobile:sync": "cap sync",
+    "mobile:icons": "capacitor-assets generate --android --ios --iconBackgroundColor '#7c5cff' --splashBackgroundColor '#0f0b1e' --splashBackgroundColorDark '#0f0b1e'",
+    "android:open": "cap open android",
+    "android:run": "cap run android",
+    "ios:open": "cap open ios"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "8.0.2",
+    "@capacitor/android": "8.6.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/ios": "8.6.3"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "8.6.3",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.techkayacodes.storyverse",
+    "productName": "Storyverse",
+    "directories": {
+      "buildResources": "desktop/build",
+      "output": "dist"
+    },
+    "files": [
+      "desktop/**/*",
+      "web/**/*",
+      "package.json",
+      "!desktop/build/**"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.entertainment"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Education",
+      "maintainer": "techkayacodes",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "Storyverse"
+        }
+      }
+    },
+    "icon": "desktop/build/icon.png"
+  },
+  "desktopName": "storyverse.desktop"
+}

@@ -1,0 +1,8 @@
+{
+  "appId": "com.techkayacodes.storyverse",
+  "appName": "Storyverse",
+  "webDir": "web",
+  "backgroundColor": "#0f0b1e",
+  "android": { "backgroundColor": "#0f0b1e" },
+  "ios": { "backgroundColor": "#0f0b1e", "contentInset": "never" }
+}
