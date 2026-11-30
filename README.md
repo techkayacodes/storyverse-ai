@@ -2,7 +2,9 @@
 
 AI-powered multilingual story app. Write an idea in your own language and get a short illustrated story. Each scene has a picture, a short video clip, captions and narration.
 
-This is the first working version (MVP front end). It runs fully in the browser in **demo mode**. Stories are assembled from templates on the device and scenes use procedural animated art. The AI calls all sit behind one file (`js/providers.js`), so connecting real text, image, video and voice models doesn't change the UI.
+The app works in two modes:
+- **Demo mode** (default): stories are assembled from templates on the device, with drawn, animated scenes. No accounts needed.
+- **Live mode**: once the API in `server/` is deployed and its address is in `web/js/config.js`, stories are written by AI (Gemini), and each scene gets an AI picture (Cloudflare Workers AI) that plays with a slow zoom like a short clip, plus narration. Free users get 3 stories a day; **Premium** subscribers (monthly, through Google Play, the App Store or web checkout via RevenueCat) get more, longer stories and a stronger model. Setup: [docs/BACKEND_SETUP.md](docs/BACKEND_SETUP.md).
 
 ## What's in it
 
@@ -53,6 +55,9 @@ web/                 the app itself (shared by every platform)
   locales/*.json     one file per interface language
   sw.js, manifest.webmanifest   offline support and install
   privacy.html       draft privacy policy (required by the app stores)
+  js/config.js       API address and public subscription keys (fill in after setup)
+  js/account.js      install ID, plan and usage, subscriptions
+server/              Storyverse API (Cloudflare Worker): AI text, pictures, voice, limits, premium
 desktop/             Electron shell for Windows, macOS and Linux
 android/             Android Studio project (Capacitor)
 ios/                 Xcode project (Capacitor)
@@ -67,3 +72,4 @@ docs/                product spec, AI pipeline, localization, releasing
 - [AI pipeline: text, image, video and voice](docs/AI_PIPELINE.md)
 - [Adding and reviewing languages](docs/LOCALIZATION.md)
 - [Building and releasing: desktop, Google Play, App Store](docs/RELEASING.md)
+- [Turning on real AI and Premium subscriptions](docs/BACKEND_SETUP.md)

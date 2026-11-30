@@ -1,9 +1,9 @@
 // Offline support for the website. Bump VERSION whenever app files change so
 // visitors get the new files (the desktop and mobile apps don't use this).
-const VERSION = 'storyverse-v1';
+const VERSION = 'storyverse-v2';
 const CORE = [
   './', 'index.html', 'privacy.html', 'manifest.webmanifest', 'css/styles.css',
-  'js/vendor/capacitor.js', 'js/app.js', 'js/i18n.js', 'js/platform.js', 'js/providers.js', 'js/scene.js', 'js/stories.js',
+  'js/vendor/capacitor.js', 'js/config.js', 'js/account.js', 'js/app.js', 'js/i18n.js', 'js/platform.js', 'js/providers.js', 'js/scene.js', 'js/stories.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'locales/en.json',
 ];
 

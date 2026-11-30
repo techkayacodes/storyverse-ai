@@ -30,7 +30,7 @@ We study competitors only through what is publicly visible: feature lists, user 
 
 ## Next milestones
 
-1. **Backend and real AI.** Implement `POST /api/stories` and `/continue` as described in [AI_PIPELINE.md](AI_PIPELINE.md), then set `window.STORYVERSE_API`.
+1. **Backend and real AI.** Built in `server/` (Gemini text, Workers AI pictures and voice, daily limits, Premium via RevenueCat). Next: deploy it by following [BACKEND_SETUP.md](BACKEND_SETUP.md).
 2. **Accounts and storage.** Sign-in, cloud-saved stories, public or private sharing, share links with preview images.
 3. **Safety.** Prompt and output moderation in every supported language, an age setting, reporting and blocking, and clear rules on how uploaded photos are used.
 4. **Uploads.** Let creators add their own photos or short clips as scene references (image-to-image or image-to-video).

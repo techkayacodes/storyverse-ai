@@ -1,17 +1,13 @@
-// AI providers. The app only talks to these functions, so swapping the demo
-// generator for real models is a change in this file, not in the UI.
+// Story generation. With CONFIG.apiBase set, stories come from the Storyverse API
+// (server/), which writes the text with Gemini and paints each scene with Workers AI.
+// Without it, the app runs in demo mode and builds stories from templates on the device.
 //
-// Production shape (see docs/AI_PIPELINE.md):
-//   POST /api/stories        { prompt, lang, genre, style, scenes } -> Story
-//   POST /api/stories/:id/continue                              -> Scene
-// The server calls a text model (writes the story directly in `lang`), then an
-// image model per scene, then an image-to-video model for a 4–6 s clip, then TTS.
-// Each scene may then carry `image`, `video` and `audio` URLs; the player uses them
-// when present and falls back to the procedural art in js/scene.js otherwise.
+// Each scene may carry `image` and `audio` URLs; the player uses them when present and
+// falls back to the procedural art in js/scene.js and the device's voice otherwise.
 
 import { loadLocale } from './i18n.js';
+import { api, hasBackend, updateUsage } from './account.js';
 
-const API_BASE = window.STORYVERSE_API || ''; // set to e.g. 'https://api.example.com' to use a backend
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -40,33 +36,31 @@ async function demoContinue(story) {
   return { text: dict['tpl.more'] };
 }
 
-async function api(path, body) {
-  const res = await fetch(API_BASE + path, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`API ${res.status}`);
-  return res.json();
+export const isDemo = () => !hasBackend();
+
+// Errors carry err.code: 'daily_limit', 'free_capacity', 'busy' or 'generation_failed'.
+export async function generateStory(input) {
+  if (!hasBackend()) return demoGenerate(input);
+  const { story, usage } = await api('/api/stories', { method: 'POST', body: input });
+  updateUsage(usage);
+  return story;
 }
 
-export const isDemo = () => !API_BASE;
-
-export function generateStory(input) {
-  return API_BASE ? api('/api/stories', input) : demoGenerate(input);
+export async function continueStory(story) {
+  if (!hasBackend() || story.id.startsWith('u-')) return demoContinue(story);
+  const { scene, usage } = await api(`/api/stories/${story.id}/continue`, { method: 'POST', body: {} });
+  updateUsage(usage);
+  return scene;
 }
 
-// Flag a story for review. Without a backend the report is kept on the device;
-// a moderation endpoint is required before submitting to the app stores.
+// Flag a story for review. Goes to the server's moderation queue; kept on the device in demo mode.
 export async function reportStory(story, reason = 'inappropriate') {
-  if (API_BASE) return api(`/api/stories/${story.id}/report`, { reason });
+  if (hasBackend()) {
+    try { await api(`/api/stories/${story.id}/report`, { method: 'POST', body: { reason } }); return; } catch { /* fall back to local */ }
+  }
   try {
     const list = JSON.parse(localStorage.getItem('storyverse.reports') || '[]');
     list.push({ id: story.id, reason, at: Date.now() });
     localStorage.setItem('storyverse.reports', JSON.stringify(list));
   } catch { /* storage blocked */ }
-}
-
-export function continueStory(story) {
-  return API_BASE ? api(`/api/stories/${story.id}/continue`, {}) : demoContinue(story);
 }

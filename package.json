@@ -26,7 +26,8 @@
     "@capacitor/android": "8.6.3",
     "@capacitor/app": "8.1.2",
     "@capacitor/core": "8.6.3",
-    "@capacitor/ios": "8.6.3"
+    "@capacitor/ios": "8.6.3",
+    "@revenuecat/purchases-capacitor": "15.0.0"
   },
   "devDependencies": {
     "@capacitor/assets": "4.0.0",

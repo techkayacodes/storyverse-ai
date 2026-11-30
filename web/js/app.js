@@ -1,7 +1,8 @@
 import { LANGUAGES, getLanguage, currentLanguage, detectLanguage, setLanguage, t, formatNumber, languageName } from './i18n.js';
-import { buildScene, drawScene, fitCanvas } from './scene.js';
+import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
+import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -49,7 +50,14 @@ function resetView() {
   stopSpeaking();
 }
 
-const sceneFor = (story, i) => buildScene(`${story.id}:${i}`, story.genre, story.style);
+// A scene's visual: its AI picture when it has one (and it has loaded), otherwise procedural art.
+// Returns a painter: (ctx, w, h, t) => void.
+function sceneFor(story, i, onReady) {
+  const art = buildScene(`${story.id}:${i}`, story.genre, story.style);
+  const url = story.scenes[i]?.image;
+  const pic = url ? getImage(url, onReady) : null;
+  return (ctx, w, h, t) => (pic?.ready ? drawPicture(ctx, w, h, pic.img, t, i % 2 ? -1 : 1) : drawScene(ctx, w, h, art, t));
+}
 
 // ---------- shell ----------
 function renderShell() {
@@ -91,11 +99,11 @@ function wireCards(root) {
   root.querySelectorAll('.card').forEach((card) => {
     const story = findStory(card.dataset.id);
     const canvas = card.querySelector('canvas');
-    const scenes = story.scenes.map((_, i) => sceneFor(story, i));
-    const still = () => { const [ctx, w, h] = fitCanvas(canvas); drawScene(ctx, w, h, scenes[0], 0); };
+    let stop = null;
+    const still = () => { const [ctx, w, h] = fitCanvas(canvas); scenes[0](ctx, w, h, 0); };
+    const scenes = story.scenes.map((_, i) => sceneFor(story, i, () => { if (!stop) still(); }));
     requestAnimationFrame(still);
     redrawers.push(() => { if (!stop) still(); });
-    let stop = null;
     const start = () => {
       if (stop) return;
       const t0 = performance.now() / 1000;
@@ -103,7 +111,7 @@ function wireCards(root) {
         const el = now - t0;
         const idx = Math.floor(el / 3) % scenes.length;
         const [ctx, w, h] = fitCanvas(canvas);
-        drawScene(ctx, w, h, scenes[idx], el % 3);
+        scenes[idx](ctx, w, h, el % 3);
       });
     };
     const end = () => { if (stop) { stop(); stop = null; still(); } };
@@ -148,7 +156,7 @@ function homeView() {
   cleanups.push(animate((now) => {
     const el = now - t0;
     const [ctx, w, h] = fitCanvas(heroCanvas);
-    drawScene(ctx, w, h, heroScenes[Math.floor(el / 5) % heroScenes.length], el % 5);
+    heroScenes[Math.floor(el / 5) % heroScenes.length](ctx, w, h, el % 5);
   }));
 }
 
@@ -172,6 +180,7 @@ function createView() {
             <select name="scenes">
               <option value="3">${esc(t('create.short'))}</option>
               <option value="5">${esc(t('create.medium'))}</option>
+              <option value="8" data-premium disabled>${esc(t('create.long', { n: formatNumber(8) }))} ✦</option>
             </select>
           </label>
         </div>
@@ -188,6 +197,7 @@ function createView() {
               <span>${esc(t(`style.${s}`))}</span>
             </label>`).join('')}</div>
         </fieldset>
+        <p class="usage" hidden></p>
         <button class="btn primary" type="submit">${esc(t('create.submit'))}</button>
         ${isDemo() ? `<p class="note">${esc(t('create.demo'))}</p>` : ''}
       </form>
@@ -220,11 +230,115 @@ function createView() {
       saveMine([story, ...loadMine()]);
       location.hash = `#/story/${story.id}`;
     } catch (err) {
-      console.error(err);
+      console.warn('story not created:', err.code || err);
       btn.disabled = false;
       btn.textContent = t('create.submit');
+      showError(form, err);
+      showUsage();
     }
   });
+
+  // Today's allowance, and the long-story option for premium members.
+  const usageEl = form.querySelector('.usage');
+  async function showUsage() {
+    if (!hasBackend()) return;
+    try {
+      const plan = await getPlan();
+      const left = Math.max(0, plan.limit - plan.used);
+      usageEl.hidden = false;
+      usageEl.innerHTML = plan.premium
+        ? `✦ ${esc(t('usage.premium', { left: formatNumber(left), limit: formatNumber(plan.limit) }))}`
+        : `${esc(t('usage.free', { left: formatNumber(left), limit: formatNumber(plan.limit) }))} · <a href="#/premium">${esc(t('nav.premium'))}</a>`;
+      const long = form.querySelector('option[data-premium]');
+      long.disabled = !plan.premium;
+      long.value = String(plan.premium ? plan.maxScenes : 8);
+      long.textContent = `${t('create.long', { n: formatNumber(plan.premium ? plan.maxScenes : 8) })} ✦`;
+    } catch (err) { console.warn('plan unavailable', err); }
+  }
+  showUsage();
+}
+
+// A friendly message for API errors, with a way to Premium when the free limit is reached.
+function showError(container, err) {
+  let box = container.querySelector('.alert');
+  if (!box) { box = document.createElement('p'); box.className = 'alert'; box.setAttribute('role', 'alert'); container.append(box); }
+  const code = err?.code;
+  const limit = code === 'daily_limit' || code === 'free_capacity';
+  const msg = limit && !err.data?.premium ? t('error.limit') : code === 'busy' || code === 'free_capacity' ? t('error.busy') : limit ? t('error.limitPremium') : t('error.failed');
+  box.innerHTML = esc(msg) + (limit && !err.data?.premium ? ` <a href="#/premium">${esc(t('common.goPremium'))}</a>` : '');
+}
+
+// ---------- premium ----------
+function premiumView() {
+  view.innerHTML = `
+    <section class="premium">
+      <p class="eyebrow">✦ Premium</p>
+      <h1>${esc(t('premium.title'))}</h1>
+      <p class="lead">${esc(t('premium.subtitle'))}</p>
+      <ul class="perks">
+        <li>${esc(t('premium.f1', { n: formatNumber(40) }))}</li>
+        <li>${esc(t('premium.f2', { n: formatNumber(8) }))}</li>
+        <li>${esc(t('premium.f3'))}</li>
+        <li>${esc(t('premium.f4'))}</li>
+      </ul>
+      <div class="panel plan-box"><p class="note">${esc(t('create.working').replace(/…$/, ''))}…</p></div>
+      <details class="panel code-box">
+        <summary>${esc(t('premium.code'))}</summary>
+        <p class="note">${esc(t('premium.codeHelp'))}</p>
+        <p class="code-row"><code>${esc(userId())}</code> <button class="btn" data-act="copy">${esc(t('premium.copy'))}</button></p>
+        <form class="code-row" data-act="link">
+          <input name="code" placeholder="${esc(t('premium.enterCode'))}" autocomplete="off" spellcheck="false" pattern="[A-Za-z0-9_\\-]{16,64}" required>
+          <button class="btn" type="submit">${esc(t('premium.useCode'))}</button>
+        </form>
+      </details>
+    </section>`;
+
+  const box = view.querySelector('.plan-box');
+  async function render(refresh = false) {
+    if (!hasBackend()) { box.innerHTML = `<p class="note">${esc(t('premium.unavailable'))}</p>`; return; }
+    try {
+      const plan = await getPlan({ refresh });
+      if (plan.premium) {
+        const manage = manageLink();
+        box.innerHTML = `<p class="ok">✦ ${esc(t('premium.active'))}</p>${manage ? `<a class="btn" href="${esc(manage)}" target="_blank" rel="noopener">${esc(t('premium.manage'))}</a>` : ''}`;
+        return;
+      }
+      const offers = await getOffers();
+      if (offers.kind === 'store' && offers.packages.length) {
+        box.innerHTML = offers.packages.map((p, i) => `<button class="btn primary" data-buy="${i}">${esc(t('premium.perMonth', { price: p.price }))}</button>`).join('')
+          + `<button class="link-btn" data-act="restore">${esc(t('premium.restore'))}</button>`;
+        box.querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', async () => {
+          b.disabled = true;
+          try { await buy(offers.packages[Number(b.dataset.buy)]); } catch (err) { console.warn('purchase cancelled or failed', err); }
+          render(true);
+        }));
+        box.querySelector('[data-act=restore]').addEventListener('click', async () => { await restore().catch(() => {}); render(true); });
+      } else if (offers.kind === 'web') {
+        box.innerHTML = `<button class="btn primary" data-act="buy">${esc(t('premium.subscribe'))}</button>
+          <button class="link-btn" data-act="check">${esc(t('premium.checkStatus'))}</button>`;
+        box.querySelector('[data-act=buy]').addEventListener('click', () => buy(null));
+        box.querySelector('[data-act=check]').addEventListener('click', () => render(true));
+      } else {
+        box.innerHTML = `<p class="note">${esc(t('premium.unavailable'))}</p>`;
+      }
+    } catch (err) {
+      console.warn(err);
+      box.innerHTML = `<p class="alert">${esc(t('error.failed'))}</p>`;
+    }
+  }
+  render();
+
+  view.querySelector('[data-act=copy]').addEventListener('click', async (e) => {
+    try { await navigator.clipboard.writeText(userId()); e.currentTarget.textContent = t('premium.copied'); } catch { /* clipboard blocked */ }
+  });
+  view.querySelector('form[data-act=link]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (setUserId(e.currentTarget.elements.code.value.trim())) premiumView();
+  });
+  // Coming back from the web checkout: check the subscription again.
+  const onFocus = () => render(true);
+  window.addEventListener('focus', onFocus);
+  cleanups.push(() => window.removeEventListener('focus', onFocus));
 }
 
 function mineView() {
@@ -311,8 +425,20 @@ function storyView(id) {
     segs.querySelectorAll('span').forEach((seg, i) => seg.classList.toggle('done', i < index));
   }
 
+  // Narration: the server's recording when the scene has one, otherwise the device's voice.
+  let audio = null;
+  function stopAudio() { if (audio) { audio.pause(); audio = null; } stopSpeaking(); }
+  cleanups.push(stopAudio);
   function speak() {
-    if (narrate) speakText(story.scenes[index].text, lang.speech);
+    if (!narrate) return;
+    stopAudio();
+    const scene = story.scenes[index];
+    if (scene.audio) {
+      audio = new Audio(scene.audio);
+      audio.play().catch(() => speakText(scene.text, lang.speech));
+    } else {
+      speakText(scene.text, lang.speech);
+    }
   }
 
   function go(i) {
@@ -333,7 +459,7 @@ function storyView(id) {
       return;
     }
     const [ctx, w, h] = fitCanvas(canvas);
-    drawScene(ctx, w, h, scenes[index], el);
+    scenes[index](ctx, w, h, el);
     const bar = segs.children[index]?.firstElementChild;
     if (bar) bar.style.transform = `scaleX(${Math.min(1, el / d)})`;
     [...segs.children].forEach((seg, i) => { if (i !== index) seg.firstElementChild.style.transform = `scaleX(${i < index ? 1 : 0})`; });
@@ -350,7 +476,7 @@ function storyView(id) {
   view.querySelector('[data-act=narrate]').addEventListener('click', (e) => {
     narrate = !narrate;
     e.currentTarget.setAttribute('aria-pressed', narrate);
-    if (narrate) speak(); else stopSpeaking();
+    if (narrate) speak(); else stopAudio();
   });
   view.querySelector('[data-act=translate]')?.addEventListener('click', (e) => {
     showEn = !showEn;
@@ -360,7 +486,14 @@ function storyView(id) {
   view.querySelector('[data-act=continue]')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     btn.disabled = true;
-    const scene = await continueStory(story);
+    let scene;
+    try {
+      scene = await continueStory(story);
+    } catch (err) {
+      btn.disabled = false;
+      showError(view.querySelector('.story-info'), err);
+      return;
+    }
     story.scenes.push(scene);
     saveMine(loadMine().map((s) => (s.id === story.id ? story : s)));
     scenes = story.scenes.map((_, i) => sceneFor(story, i));
@@ -393,6 +526,7 @@ function route() {
   const [, name, id] = location.hash.split('/');
   if (name === 'create') createView();
   else if (name === 'mine') mineView();
+  else if (name === 'premium') premiumView();
   else if (name === 'story' && id) storyView(decodeURIComponent(id));
   else homeView();
   window.scrollTo(0, 0);

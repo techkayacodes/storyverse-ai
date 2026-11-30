@@ -86,9 +86,10 @@ To work on it locally instead, install Android Studio, then run `npx cap sync an
 5. In Play Console, create the app, turn on **Play App Signing**, and upload the `.aab` to **Internal testing** first.
 6. Fill in the store listing and policy forms. Play won't accept the app without them:
    - **Privacy policy URL.** Host `web/privacy.html` (for example with GitHub Pages) and fill in its contact email first.
-   - **Data safety.** This version stores everything on the device. Update the form when the AI backend goes live.
+   - **Data safety.** With the API turned on, declare: story text you type (sent to the server and AI providers, used for app functionality); an app-generated install ID; purchase history (through Google Play and RevenueCat). Nothing is used for advertising. `web/privacy.html` lists the same items.
+   - **Subscriptions.** Create the `premium_monthly` subscription and connect RevenueCat; see [BACKEND_SETUP.md](BACKEND_SETUP.md), part 4.
    - **Content rating** questionnaire, and **target audience**.
-   - **AI-generated content.** Play requires a way for users to report offensive AI output. The **Report** button on each story does this, but reports are only stored on the device until the backend has a `/report` endpoint. Build that endpoint before the public release.
+   - **AI-generated content.** Play requires a way for users to report offensive AI output. The **Report** button on each story sends reports to the API's moderation queue. BACKEND_SETUP.md shows how to read it.
 
 ---
 

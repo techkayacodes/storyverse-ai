@@ -191,3 +191,38 @@ export function fitCanvas(canvas) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   return [canvas.getContext('2d'), w, h];
 }
+
+// ---------- AI pictures ----------
+// Scenes from the server come with an image URL. These are drawn with a slow push-in and
+// drift (the "Ken Burns" effect) so each picture plays like a short clip.
+const images = new Map();
+
+// Returns { img, ready, failed }. `onReady` runs once when the picture has loaded.
+export function getImage(url, onReady) {
+  let entry = images.get(url);
+  if (!entry) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.decoding = 'async';
+    entry = { img, ready: false, failed: false, listeners: [] };
+    img.onload = () => { entry.ready = true; entry.listeners.splice(0).forEach((fn) => fn()); };
+    img.onerror = () => { entry.failed = true; };
+    img.src = url;
+    images.set(url, entry);
+  }
+  // Always call back asynchronously, so callers can finish setting up first.
+  if (onReady) { if (entry.ready) queueMicrotask(onReady); else entry.listeners.push(onReady); }
+  return entry;
+}
+
+export function drawPicture(ctx, w, h, img, t = 0, drift = 1) {
+  const p = Math.min(t, 10) / 10;
+  const zoom = 1.04 + p * 0.08;
+  const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight) * zoom;
+  const dw = img.naturalWidth * scale;
+  const dh = img.naturalHeight * scale;
+  const dx = (w - dw) / 2 + drift * (p - 0.5) * (dw - w) * 0.6;
+  const dy = (h - dh) / 2;
+  ctx.clearRect(0, 0, w, h);
+  ctx.drawImage(img, dx, dy, dw, dh);
+}

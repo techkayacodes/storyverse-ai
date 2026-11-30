@@ -1,0 +1,194 @@
+// AI providers. Free users: Gemini free tier (text) + Cloudflare Workers AI (images, voice).
+// Premium users: a stronger text model (paid Gemini key, or OpenAI) and more image steps.
+// If Gemini fails or is out of quota, text falls back to a Workers AI model.
+
+const LANGUAGE_NAMES = {
+  en: 'English', zh: 'Simplified Chinese', hi: 'Hindi', es: 'Spanish', fr: 'French', ar: 'Arabic',
+  bn: 'Bengali', pt: 'Portuguese', ru: 'Russian', ur: 'Urdu', id: 'Indonesian', de: 'German',
+  ja: 'Japanese', sw: 'Swahili', tr: 'Turkish', ko: 'Korean', vi: 'Vietnamese', it: 'Italian',
+  tl: 'Filipino', fa: 'Persian',
+};
+export const SUPPORTED_LANGS = Object.keys(LANGUAGE_NAMES);
+
+// Languages the free Workers AI voice (MeloTTS) can speak. Others use the device's voice.
+const TTS_LANGS = { en: 'en', es: 'es', fr: 'fr', zh: 'zh', ja: 'ja', ko: 'ko' };
+
+const STYLE_PROMPTS = {
+  watercolor: 'soft watercolor painting, gentle washes, paper texture',
+  anime: 'vibrant anime illustration, clean line art, cel shading',
+  cinematic: 'cinematic film still, dramatic lighting, shallow depth of field',
+  storybook: "warm children's storybook illustration, gouache, cozy",
+};
+
+export class ProviderBusyError extends Error {}
+
+const SYSTEM = `You write short illustrated stories for a family-friendly story app used worldwide.
+Rules: no sexual content, no graphic violence, no hate, nothing harmful to children.
+If the idea asks for any of that, write a gentle, safe story inspired by its harmless parts instead.
+Write natively in the requested language, with natural idioms. Never translate from English.
+Reply with JSON only.`;
+
+function storyPrompt({ prompt, lang, genre, scenes }) {
+  return `Write a ${genre} story in ${LANGUAGE_NAMES[lang]} with exactly ${scenes} scenes, based on this idea:
+"""${prompt}"""
+
+Each scene is 1 to 3 short sentences that will be shown as a caption over a picture.
+Return JSON: {"title": string in ${LANGUAGE_NAMES[lang]}, "titleEn": English title,
+"scenes": [{"text": scene text in ${LANGUAGE_NAMES[lang]}, "en": English translation, "visual": English description of the picture for this scene, same characters described consistently}]}`;
+}
+
+function continuePrompt(story) {
+  const so_far = story.scenes.map((s, i) => `${i + 1}. ${s.text}`).join('\n');
+  return `Here is a ${story.genre} story in ${LANGUAGE_NAMES[story.lang]} titled "${story.title}":
+${so_far}
+
+Write the next scene (1 to 3 short sentences) in ${LANGUAGE_NAMES[story.lang]}.
+Return JSON: {"text": string, "en": English translation, "visual": English description of the picture}`;
+}
+
+const STORY_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    title: { type: 'STRING' },
+    titleEn: { type: 'STRING' },
+    scenes: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { text: { type: 'STRING' }, en: { type: 'STRING' }, visual: { type: 'STRING' } },
+        required: ['text', 'en', 'visual'],
+      },
+    },
+  },
+  required: ['title', 'titleEn', 'scenes'],
+};
+const SCENE_SCHEMA = STORY_SCHEMA.properties.scenes.items;
+
+function parseJson(text) {
+  try { return JSON.parse(text); } catch { /* fall through */ }
+  const m = String(text).match(/\{[\s\S]*\}/);
+  if (m) return JSON.parse(m[0]);
+  throw new Error('Model did not return JSON');
+}
+
+async function gemini(env, { key, model, prompt, schema }) {
+  const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SYSTEM }] },
+      contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.9 },
+    }),
+  });
+  if (res.status === 429 || res.status >= 500) throw new ProviderBusyError(`Gemini ${res.status}`);
+  if (!res.ok) throw new Error(`Gemini ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
+  if (!text) throw new Error(`Gemini returned no text (${data.candidates?.[0]?.finishReason || data.promptFeedback?.blockReason || 'unknown'})`);
+  return parseJson(text);
+}
+
+async function openai(env, { prompt }) {
+  const res = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
+    body: JSON.stringify({
+      model: env.OPENAI_PREMIUM_MODEL,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
+    }),
+  });
+  if (res.status === 429 || res.status >= 500) throw new ProviderBusyError(`OpenAI ${res.status}`);
+  if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
+  const data = await res.json();
+  return parseJson(data.choices?.[0]?.message?.content || '');
+}
+
+async function workersText(env, { prompt }) {
+  const out = await env.AI.run(env.FALLBACK_TEXT_MODEL, {
+    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
+    max_tokens: 2048,
+  });
+  return parseJson(typeof out.response === 'string' ? out.response : JSON.stringify(out.response));
+}
+
+// Try providers in order; the first that succeeds wins.
+async function generateJson(env, { premium, prompt, schema }) {
+  const attempts = [];
+  if (premium && env.OPENAI_API_KEY && env.OPENAI_PREMIUM_MODEL) attempts.push(() => openai(env, { prompt }));
+  if (premium && env.GEMINI_PREMIUM_API_KEY) attempts.push(() => gemini(env, { key: env.GEMINI_PREMIUM_API_KEY, model: env.PREMIUM_TEXT_MODEL, prompt, schema }));
+  if (env.GEMINI_API_KEY) attempts.push(() => gemini(env, { key: env.GEMINI_API_KEY, model: env.FREE_TEXT_MODEL, prompt, schema }));
+  attempts.push(() => workersText(env, { prompt }));
+
+  let lastErr;
+  for (const attempt of attempts) {
+    try { return await attempt(); } catch (err) { lastErr = err; console.warn('text provider failed:', err.message); }
+  }
+  throw lastErr instanceof ProviderBusyError ? lastErr : new ProviderBusyError(lastErr?.message || 'no text provider');
+}
+
+function cleanScene(s) {
+  return { text: String(s.text || '').slice(0, 600), en: String(s.en || '').slice(0, 600), visual: String(s.visual || '').slice(0, 600) };
+}
+
+export async function writeStory(env, input, premium) {
+  if (env.MOCK_AI) return mockStory(input);
+  const out = await generateJson(env, { premium, prompt: storyPrompt(input), schema: STORY_SCHEMA });
+  const scenes = (out.scenes || []).slice(0, input.scenes).map(cleanScene).filter((s) => s.text);
+  if (!scenes.length) throw new Error('Story had no scenes');
+  return { title: String(out.title || input.prompt).slice(0, 120), titleEn: String(out.titleEn || '').slice(0, 120), scenes };
+}
+
+export async function writeNextScene(env, story, premium) {
+  if (env.MOCK_AI) return { text: `${story.title} — ${story.scenes.length + 1}`, en: 'Next scene', visual: 'next' };
+  return cleanScene(await generateJson(env, { premium, prompt: continuePrompt(story), schema: SCENE_SCHEMA }));
+}
+
+// One picture per scene. Returns JPEG bytes, or null if the image service is out of quota
+// (the app then shows its procedural art for that scene).
+export async function paintScene(env, { visual, style, genre }, premium) {
+  if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
+  try {
+    const out = await env.AI.run(env.IMAGE_MODEL, {
+      prompt: `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. No text, no letters, no watermark.`,
+      steps: Number(premium ? env.PREMIUM_IMAGE_STEPS : env.FREE_IMAGE_STEPS),
+    });
+    if (!out?.image) return null;
+    return { type: 'image/jpeg', data: base64ToBytes(out.image) };
+  } catch (err) {
+    console.warn('image failed:', err.message);
+    return null;
+  }
+}
+
+// Narration, for the languages the free voice supports. Returns MP3 bytes or null.
+export async function narrateScene(env, { text, lang }) {
+  if (env.MOCK_AI || !TTS_LANGS[lang]) return null;
+  try {
+    const out = await env.AI.run(env.TTS_MODEL, { prompt: text, lang: TTS_LANGS[lang] });
+    if (!out?.audio) return null;
+    return { type: 'audio/mpeg', data: base64ToBytes(out.audio) };
+  } catch (err) {
+    console.warn('voice failed:', err.message);
+    return null;
+  }
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes;
+}
+
+// ---- mock mode, for local development and tests without any API keys ----
+function mockStory({ prompt, scenes }) {
+  return {
+    title: `Mock: ${prompt.slice(0, 40)}`,
+    titleEn: `Mock: ${prompt.slice(0, 40)}`,
+    scenes: Array.from({ length: scenes }, (_, i) => ({ text: `Scene ${i + 1} about ${prompt}`, en: `Scene ${i + 1}`, visual: 'mock' })),
+  };
+}
+// 1x1 purple PNG.
+const MOCK_PNG = () => base64ToBytes('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==');
