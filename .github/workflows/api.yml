@@ -69,7 +69,7 @@ jobs:
           echo "API: $base"
           sleep 5
           curl -sf "$base/api/health"; echo
-          curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H 'X-User-Id: sv-ci-smoke-test-000001' \
+          curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H "X-User-Id: sv-ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}" \
             -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3}' \
             -D headers.txt -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
           echo "Step timings:"; grep -i '^server-timing' headers.txt | sed 's/^[^:]*: //' | tr ',' '\n' | sed 's/^ */  /'
