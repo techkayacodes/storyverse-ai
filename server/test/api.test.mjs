@@ -15,7 +15,7 @@ const free = 'freeuser-' + Math.random().toString(36).slice(2, 12);
 const premium = 'premium-' + Math.random().toString(36).slice(2, 12);
 
 const dev = spawn('npx', ['wrangler', 'dev', '-c', 'wrangler.test.toml', '--port', String(PORT), '--ip', '127.0.0.1',
-  '--var', 'MOCK_AI:1', '--var', 'MOCK_BILLING:1', '--var', 'FREE_DAILY_STORIES:2', '--persist-to', '.wrangler/test-state'],
+  '--var', 'MOCK_AI:1', '--var', 'MOCK_BILLING:1', '--var', 'FREE_DAILY_STORIES:2', '--var', 'STORIES_PER_AD:1', '--var', 'ADS_PER_DAY:5', '--var', 'PREMIUM_DAILY_STORIES:40', '--var', 'FREE_DAILY_PER_IP:10', '--persist-to', '.wrangler/test-state'],
   { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
 let log = '';
 dev.stdout.on('data', (d) => { log += d; });

@@ -348,7 +348,7 @@ function premiumView() {
       <h1>${esc(t('premium.title'))}</h1>
       <p class="lead">${esc(t('premium.subtitle'))}</p>
       <ul class="perks">
-        <li>${esc(t('premium.f1', { n: formatNumber(40) }))}</li>
+        <li>${esc(t('premium.f1', { n: formatNumber(200) }))}</li>
         <li>${esc(t('premium.f2', { n: formatNumber(8) }))}</li>
         <li>${esc(t('premium.f3'))}</li>
         <li>${esc(t('premium.noAds'))}</li>

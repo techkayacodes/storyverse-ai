@@ -86,9 +86,9 @@
   "story.videoSaved": "Vidéo enregistrée",
   "story.savePicture": "Enregistrer l'image",
   "story.pictureSaved": "Image enregistrée",
-  "ads.watch": "Regarder une pub · +{n} histoire",
+  "ads.watch": "Regarder une pub · +{n} histoires",
   "ads.loading": "Chargement de la pub…",
-  "ads.earned": "+{n} histoire ajoutée. Bonne lecture !",
+  "ads.earned": "+{n} histoires ajoutées. Bonne lecture !",
   "ads.failed": "Aucune pub disponible pour le moment. Réessayez plus tard.",
   "ads.limit": "Vous avez regardé le maximum de pubs aujourd'hui. D'autres histoires gratuites demain.",
   "premium.noAds": "Sans publicité"

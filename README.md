@@ -46,8 +46,9 @@ Your stories are saved on your computer under **My stories**.
 
 ## Free and Premium
 
-- **Free:** 3 new stories every day. In the phone apps you can also **watch a short ad to get another story** (up to 5 a day).
-- **Premium** (monthly subscription): up to 40 stories a day, longer stories, richer pictures and **no ads**.
+- **Watching stories is always unlimited.**
+- **Free:** create up to 50 new stories every day. In the phone apps, each short ad you choose to watch adds 5 more, up to **100 a day**.
+- **Premium** (monthly subscription): up to 200 new stories a day, longer stories, richer pictures and **no ads**.
 
 *Premium subscriptions and ads in the phone apps are still being switched on.*
 

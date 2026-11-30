@@ -86,9 +86,9 @@
   "story.videoSaved": "Video guardado",
   "story.savePicture": "Guardar imagen",
   "story.pictureSaved": "Imagen guardada",
-  "ads.watch": "Ver un anuncio · +{n} historia",
+  "ads.watch": "Ver un anuncio · +{n} historias",
   "ads.loading": "Cargando anuncio…",
-  "ads.earned": "¡+{n} historia añadida! Disfrútala.",
+  "ads.earned": "¡+{n} historias añadidas! Disfrútalas.",
   "ads.failed": "No hay anuncios disponibles ahora. Inténtalo más tarde.",
   "ads.limit": "Ya viste el máximo de anuncios de hoy. Mañana tendrás más historias gratis.",
   "premium.noAds": "Sin anuncios"

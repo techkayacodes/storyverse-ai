@@ -22,12 +22,14 @@ Storyverse API  (Cloudflare Worker, folder server/, free plan)
 
 | | Free | Premium |
 | --- | --- | --- |
-| Stories per day | 3 | 40 |
+| Stories per day | 50 (up to 100 with ads) | 200 |
 | Scenes per story | up to 5 | up to 8 |
 | Story writer | Gemini 3.5 Flash-Lite (free tier) | Gemini 3.5 Flash (paid key) or OpenAI, if you add those keys |
 | Pictures | 4 render steps | 8 render steps (more detail) |
 
-Two extra protections keep the free AI allowance from running out: at most 300 free stories a day across all users (`GLOBAL_FREE_DAILY_CAP`) and 10 per IP address. If a limit is hit, the app says so and points to Premium. Users are never charged a story when generation fails.
+Two extra protections keep the free AI allowance from running out: at most 300 free stories a day across **all** users together (`GLOBAL_FREE_DAILY_CAP`) and 100 per IP address.
+
+**Important:** each user may create 50–100 stories, but the free Gemini and Cloudflare allowances only cover a few hundred stories a day in total. That's what the global cap protects. Once it's reached, free users see "lots of people are creating stories, try again later" until midnight UTC. When you have more users, raise `GLOBAL_FREE_DAILY_CAP` after moving to paid plans: Cloudflare Workers Paid ($5 a month, plus usage) and a paid Gemini key. Premium revenue and ad revenue are meant to cover that. If a limit is hit, the app says so and points to Premium. Users are never charged a story when generation fails.
 
 ---
 
@@ -128,14 +130,14 @@ There are no sign-ins yet. Each install has its own anonymous ID. To use Premium
 
 ## Part 5: Rewarded ads (extra free stories, phone apps)
 
-Free users get 3 stories a day. In the Android and iOS apps they can watch a short ad to earn **1 more story**, up to **5 ads a day**. Change these numbers in `server/wrangler.toml`: `FREE_DAILY_STORIES`, `STORIES_PER_AD`, `ADS_PER_DAY`. Ads only appear in the phone apps, because Google doesn't allow rewarded ads in websites or desktop apps. Premium users never see ads.
+Free users get 50 stories a day. In the Android and iOS apps each short ad earns **5 more stories**, up to **10 ads a day** (100 stories in total). Change these numbers in `server/wrangler.toml`: `FREE_DAILY_STORIES`, `STORIES_PER_AD`, `ADS_PER_DAY`. Ads only appear in the phone apps, because Google doesn't allow rewarded ads in websites or desktop apps. Premium users never see ads.
 
 Until you finish these steps, the apps show **Google's test ads**. They work for trying the feature but earn nothing.
 
 1. Sign up at https://admob.google.com with your Google account.
 2. **Apps → Add app → Android.** If the app isn't on Google Play yet, choose "No" for "Is the app listed?" and name it Storyverse. Copy the **App ID** (`ca-app-pub-…~…`).
 3. In that app, go to **Ad units → Add ad unit → Rewarded**:
-   - Name: "Extra story". Reward: amount **1**, item **story**.
+   - Name: "Extra story". Reward: amount **5**, item **story**.
    - Under **Server-side verification**, turn it on and set the callback URL to
      `https://storyverse-api.kayaswork.workers.dev/api/ads/ssv`
    - Copy the **ad unit ID** (`ca-app-pub-…/…`).
