@@ -72,3 +72,15 @@ docs/                product spec, AI pipeline, localization, releasing
 - [Adding and reviewing languages](LOCALIZATION.md)
 - [Building and releasing: desktop, Google Play, App Store](RELEASING.md)
 - [Turning on real AI and Premium subscriptions](BACKEND_SETUP.md)
+
+## Protecting the main branch
+
+`.github/rulesets/protect-main.json` is a ready-made GitHub ruleset for `main`:
+
+- Changes reach `main` only through pull requests.
+- The Android, iOS and desktop (Windows, Mac, Linux) builds must pass before merging.
+- Comment threads must be resolved before merging.
+- Force-pushes and deleting `main` are blocked.
+- Repository admins can bypass these rules, but only when merging a pull request, for emergencies.
+
+To turn it on: **Settings → Rules → Rulesets → New ruleset → Import a ruleset**, choose the file, then click **Create**.
