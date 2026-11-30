@@ -22,13 +22,7 @@ Steps for each store: [RELEASING.md](RELEASING.md).
 ## Publishing a new version
 
 1. Raise `version` in `package.json` (for example to `0.2.0`).
-2. Push a tag with the same number:
-   ```bash
-   git tag v0.2.0
-   ```
-   ```bash
-   git push origin v0.2.0
-   ```
+2. Either push a tag with the same number (`git tag v0.2.0`, then `git push origin v0.2.0`), or open **Actions → Desktop → Run workflow** and type the version (`0.2.0`) in the release box.
 3. GitHub builds the installers and attaches them to a new release. The download links in the README always point to the newest release, because the file names stay the same.
 
 ## Run it locally
