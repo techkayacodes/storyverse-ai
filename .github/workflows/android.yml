@@ -28,7 +28,8 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: gradle
-      - uses: android-actions/setup-android@v3
+      # The ubuntu runner already ships the Android SDK (ANDROID_HOME); Gradle fetches
+      # any missing platform it needs.
 
       - run: npm ci
       - run: npx cap sync android
