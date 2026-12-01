@@ -34,6 +34,11 @@ PREMIUM_DAILY_STORIES = "200"
 GLOBAL_FREE_DAILY_CAP = "300"
 # Free stories per day from one IP address (stops someone making endless new IDs).
 FREE_DAILY_PER_IP = "100"
+# Chat messages per day (also used by prompt ideas and character drafts).
+FREE_DAILY_MESSAGES = "300"
+PREMIUM_DAILY_MESSAGES = "3000"
+FREE_MESSAGES_PER_IP = "600"
+GLOBAL_FREE_DAILY_MESSAGES = "5000"
 # Rewarded ads (phone apps): each watched ad adds STORIES_PER_AD stories, up to ADS_PER_DAY ads.
 ADS_PER_DAY = "10"
 STORIES_PER_AD = "5"

@@ -58,7 +58,7 @@ try {
 
   await test('free user plan', async () => {
     const me = await (await call('/api/me', { user: free })).json();
-    assert.deepEqual(me, { premium: false, used: 0, limit: 2, maxScenes: 5, ads: { left: 5, perAd: 1, mode: 'client' } });
+    assert.deepEqual(me, { premium: false, used: 0, limit: 2, maxScenes: 5, messages: { used: 0, limit: 300 }, ads: { left: 5, perAd: 1, mode: 'client' } });
   });
 
   let story;
@@ -138,6 +138,61 @@ try {
   await test('reports go to the moderation queue', async () => {
     assert.equal((await call(`/api/stories/${story.id}/report`, { user: premium, body: { reason: 'test' } })).status, 200);
     assert.equal((await call('/api/admin/reports')).status, 401);
+  });
+
+  await test('prompt ideas', async () => {
+    const res = await call('/api/ideas', { user: premium, body: { lang: 'fr', kind: 'story', genre: 'mystery' } });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    assert.equal(data.ideas.length, 6);
+    assert.equal(data.usage.messages.used, 1);
+  });
+
+  let character;
+  await test('draft and create a character with a portrait', async () => {
+    const d = await (await call('/api/characters/draft', { user: premium, body: { idea: 'a sea captain', lang: 'es' } })).json();
+    assert.ok(d.character.name && d.character.greeting);
+    assert.ok(Array.isArray(d.character.traits));
+    const res = await call('/api/characters', { user: premium, body: { ...d.character, lang: 'es', style: 'anime' } });
+    assert.equal(res.status, 200);
+    character = (await res.json()).character;
+    assert.match(character.id, /^c-/);
+    assert.ok(character.image?.includes('/media/' + character.id + '/'));
+    assert.equal(character.owner, undefined, 'owner must not leak');
+  });
+
+  await test('chat with the character, keep history and settings', async () => {
+    const r1 = await call(`/api/characters/${character.id}/chat`, { user: premium, body: { message: 'Hola capitán' } });
+    assert.equal(r1.status, 200);
+    assert.match((await r1.json()).reply, /Hola capitán/);
+    await call(`/api/characters/${character.id}/settings`, { user: premium, body: { persona: 'Ana, a navigator', memory: 'We met in Lisbon' } });
+    const got = await (await call(`/api/characters/${character.id}`, { user: premium })).json();
+    assert.equal(got.chat.messages.length, 2);
+    assert.equal(got.chat.persona, 'Ana, a navigator');
+    assert.equal(got.character.mine, true);
+  });
+
+  await test('other users cannot read or use your chat', async () => {
+    const other = await (await call(`/api/characters/${character.id}`, { user: free })).json();
+    assert.equal(other.chat, null);
+    assert.equal((await call(`/api/characters/${character.id}/chat`, { user: free, body: { message: 'hi' } })).status, 403);
+  });
+
+  await test('chat picture and restart', async () => {
+    const pic = await call(`/api/characters/${character.id}/picture`, { user: premium, body: {} });
+    assert.equal(pic.status, 200);
+    assert.ok((await pic.json()).image);
+    await call(`/api/characters/${character.id}/restart`, { user: premium, body: {} });
+    const got = await (await call(`/api/characters/${character.id}`, { user: premium })).json();
+    assert.equal(got.chat.messages.length, 0);
+  });
+
+  await test('sample characters start for free (no portrait)', async () => {
+    const before = (await (await call('/api/me', { user: premium })).json()).used;
+    const res = await call('/api/characters', { user: premium, body: { name: 'Seed', tagline: 'x', personality: 'calm', greeting: 'Hello.', seedId: 'seed-test' } });
+    const c = (await res.json()).character;
+    assert.equal(c.image, null);
+    assert.equal((await (await call('/api/me', { user: premium })).json()).used, before);
   });
 
   await test('rejects bad input', async () => {

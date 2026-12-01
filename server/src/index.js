@@ -6,6 +6,14 @@
 //   POST /api/stories/:id/report      flag a story for review
 //   POST /api/ads/claim               reward for a watched ad (AD_REWARD_MODE "client")
 //   GET  /api/ads/ssv                 Google's signed ad-reward callback (AD_REWARD_MODE "ssv")
+//   POST /api/ideas                   6 prompt ideas for a story or character, in the user's language
+//   POST /api/characters/draft        fill in a character from a one-line idea or a story
+//   POST /api/characters              create a character (portrait + opening message)
+//   GET  /api/characters/:id          a character, and its chat if it's yours
+//   POST /api/characters/:id/chat     send a message, get the character's reply
+//   POST /api/characters/:id/picture  paint the current moment of the chat
+//   POST /api/characters/:id/settings save your persona and the character's memory
+//   POST /api/characters/:id/restart  clear the chat
 //   GET  /api/admin/reports           moderation queue (needs ADMIN_TOKEN)
 //   GET  /media/:storyId/:file        pictures and audio
 //
@@ -15,6 +23,8 @@
 import { writeStory, writeNextScene, paintScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace } from './ai.js';
 import { isPremium } from './billing.js';
 import { verifyGoogleCallback } from './ads.js';
+import { draftCharacter, cleanCharacter, replyAsCharacter, paintCharacter, paintChatScene, promptIdeas, chatSystem } from './characters.js';
+import { generate } from './ai.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -51,6 +61,7 @@ async function plan(env, userId, opts) {
   return {
     user, premium, bonus,
     limit: premium ? num(env.PREMIUM_DAILY_STORIES, 40) : num(env.FREE_DAILY_STORIES, 3) + bonus,
+    msgLimit: premium ? num(env.PREMIUM_DAILY_MESSAGES, 3000) : num(env.FREE_DAILY_MESSAGES, 300),
     maxScenes: premium ? num(env.PREMIUM_MAX_SCENES, 8) : num(env.FREE_MAX_SCENES, 5),
   };
 }
@@ -62,6 +73,7 @@ async function usageOf(env, p, day) {
   const watched = p.premium ? 0 : await p.user.adsWatched(day);
   return {
     used: await p.user.used(day), limit: p.limit, premium: p.premium,
+    messages: { used: await p.user.used(day, 'msg'), limit: p.msgLimit },
     ads: p.premium ? null : { left: Math.max(0, adsPerDay(env) - watched), perAd: storiesPerAd(env), mode: env.AD_REWARD_MODE || 'client' },
   };
 }
@@ -90,24 +102,28 @@ async function adCallback(env, url) {
 
 // Charge one story against the user's, the IP's and (for free users) the global allowance.
 // Returns null when allowed, or an error Response.
-async function takeAllowance(env, req, p, day, taken) {
-  const r = await p.user.consume(day, p.limit);
-  if (!r.ok) return fail(429, 'daily_limit', { used: r.used, limit: r.limit, premium: p.premium });
-  taken.push(p.user);
+// `kind` is 'used' (stories and pictures) or 'msg' (chat messages, prompt ideas, drafts).
+// Each entry in `taken` is [stub, kind] so a failure can be refunded.
+async function takeAllowance(env, req, p, day, taken, kind = 'used') {
+  const isMsg = kind === 'msg';
+  const r = await p.user.consume(day, isMsg ? p.msgLimit : p.limit, kind);
+  if (!r.ok) return fail(429, isMsg ? 'message_limit' : 'daily_limit', { used: r.used, limit: r.limit, premium: p.premium });
+  taken.push([p.user, kind]);
   if (p.premium) return null;
 
   const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
   const ipState = userStub(env, `ip:${ip}`);
-  const ipR = await ipState.consume(day, num(env.FREE_DAILY_PER_IP, 10));
-  if (!ipR.ok) return fail(429, 'daily_limit', { used: r.used, limit: r.limit, premium: false });
-  taken.push(ipState);
+  const ipR = await ipState.consume(day, isMsg ? num(env.FREE_MESSAGES_PER_IP, 600) : num(env.FREE_DAILY_PER_IP, 10), kind);
+  if (!ipR.ok) return fail(429, isMsg ? 'message_limit' : 'daily_limit', { used: r.used, limit: r.limit, premium: false });
+  taken.push([ipState, kind]);
 
   const global = userStub(env, '__global__');
-  const gR = await global.consume(day, num(env.GLOBAL_FREE_DAILY_CAP, 300));
+  const gR = await global.consume(day, isMsg ? num(env.GLOBAL_FREE_DAILY_MESSAGES, 5000) : num(env.GLOBAL_FREE_DAILY_CAP, 300), kind);
   if (!gR.ok) return fail(503, 'free_capacity', { premium: false });
-  taken.push(global);
+  taken.push([global, kind]);
   return null;
 }
+const refundAll = (taken, day) => Promise.all(taken.map(([stub, kind]) => stub.refund(day, kind)));
 
 async function addMedia(env, origin, storyId, index, scene, meta, premium, media, trace) {
   const [image, audio] = await Promise.all([
@@ -143,7 +159,7 @@ async function createStory(req, env, userId) {
   const day = today();
   const taken = [];
   const denied = await takeAllowance(env, req, p, day, taken);
-  if (denied) { await Promise.all(taken.map((s) => s.refund(day))); return denied; }
+  if (denied) { await refundAll(taken, day); return denied; }
 
   const trace = newTrace();
   try {
@@ -163,7 +179,7 @@ async function createStory(req, env, userId) {
     return json({ story: { ...publicStory, mine: true }, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
   } catch (err) {
     console.error('createStory failed', err.message);
-    await Promise.all(taken.map((s) => s.refund(day)));
+    await refundAll(taken, day);
     return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
   }
 }
@@ -179,7 +195,7 @@ async function continueStory(req, env, userId, id) {
   const day = today();
   const taken = [];
   const denied = await takeAllowance(env, req, p, day, taken);
-  if (denied) { await Promise.all(taken.map((s) => s.refund(day))); return denied; }
+  if (denied) { await refundAll(taken, day); return denied; }
 
   const trace = newTrace();
   try {
@@ -192,7 +208,7 @@ async function continueStory(req, env, userId, id) {
     return json({ scene, usage: await usageOf(env, p, day), ...debugInfo(req, trace) });
   } catch (err) {
     console.error('continueStory failed', err.message);
-    await Promise.all(taken.map((s) => s.refund(day)));
+    await refundAll(taken, day);
     return err instanceof ProviderBusyError ? fail(503, 'busy') : fail(500, 'generation_failed');
   }
 }
@@ -212,6 +228,181 @@ async function media(env, storyId, name) {
   return new Response(item.data, {
     headers: { 'Content-Type': item.type, 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS },
   });
+}
+
+// ---------- characters ----------
+const charStub = (env, id) => env.STORIES.get(env.STORIES.idFromName(id));
+const CHAR_ID = /^c-[a-f0-9]{20}$/;
+
+function publicCharacter(c) {
+  const { owner, ...rest } = c;
+  return rest;
+}
+
+// Small text jobs (ideas, drafts) count as one chat message.
+async function withMessage(req, env, userId, fn) {
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  const denied = await takeAllowance(env, req, p, day, taken, 'msg');
+  if (denied) { await refundAll(taken, day); return denied; }
+  const trace = newTrace();
+  try {
+    return json({ ...(await fn(p, trace)), usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
+  } catch (err) {
+    console.error('text job failed', err.message);
+    await refundAll(taken, day);
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
+  }
+}
+
+async function ideas(req, env, userId) {
+  const body = await req.json().catch(() => ({}));
+  const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : 'en';
+  const kind = body.kind === 'character' ? 'character' : 'story';
+  const genre = GENRES.includes(body.genre) ? body.genre : '';
+  return withMessage(req, env, userId, async (p, trace) => ({ ideas: await promptIdeas(env, { lang, kind, genre }, p.premium, trace) }));
+}
+
+async function draft(req, env, userId) {
+  const body = await req.json().catch(() => ({}));
+  const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : 'en';
+  const idea = String(body.idea || '').trim().slice(0, 500);
+  const story = body.story && Array.isArray(body.story.scenes)
+    ? { title: String(body.story.title || '').slice(0, 120), scenes: body.story.scenes.slice(0, 10).map((x) => ({ text: String(x.text || '').slice(0, 600) })) }
+    : null;
+  if (!idea && !story) return fail(400, 'bad_input');
+  return withMessage(req, env, userId, async (p, trace) => ({ character: await draftCharacter(env, { idea, lang, story }, p.premium, trace) }));
+}
+
+async function createCharacter(req, env, userId) {
+  const body = await req.json().catch(() => null);
+  if (!body) return fail(400, 'bad_json');
+  const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : 'en';
+  const style = STYLES.includes(body.style) ? body.style : 'anime';
+  const c = cleanCharacter(body);
+  if (!body.name || (!c.personality && !c.tagline)) return fail(400, 'bad_input');
+
+  // Starting a chat with one of the app's sample characters makes a private copy without
+  // a portrait (the app has its own art for those), so it costs nothing.
+  const seed = typeof body.seedId === 'string' && /^[a-z0-9-]{1,40}$/.test(body.seedId) ? body.seedId : null;
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  if (!seed) {
+    const denied = await takeAllowance(env, req, p, day, taken);
+    if (denied) { await refundAll(taken, day); return denied; }
+  }
+  const trace = newTrace();
+  try {
+    const id = 'c-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+    if (!c.greeting) {
+      c.greeting = await generate(env, {
+        premium: p.premium, system: chatSystem(c, { lang }), trace, label: 'greeting',
+        messages: [{ role: 'user', content: `(Begin the story. Scenario: ${c.scenario || c.tagline}. Write your opening message.)` }],
+      });
+    }
+    const media = [];
+    let image = null;
+    if (!seed) {
+      const pic = await paintCharacter(env, c, style, p.premium, trace);
+      if (pic) {
+        const name = `portrait.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+        media.push({ name, ...pic });
+        image = `${new URL(req.url).origin}/media/${id}/${name}`;
+      }
+    }
+    const character = { id, ...c, lang, style, image, seedId: seed, owner: userId, createdAt: Date.now() };
+    const store = charStub(env, id);
+    await store.save(character, media);
+    await store.saveChat({ messages: [], persona: '', memory: '' });
+    return json({ character: { ...publicCharacter(character), mine: true }, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
+  } catch (err) {
+    console.error('createCharacter failed', err.message);
+    await refundAll(taken, day);
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
+  }
+}
+
+async function loadOwned(env, userId, id) {
+  if (!CHAR_ID.test(id)) return [null, fail(404, 'not_found')];
+  const store = charStub(env, id);
+  const c = await store.getStory();
+  if (!c) return [null, fail(404, 'not_found')];
+  if (c.owner !== userId) return [null, fail(403, 'not_owner')];
+  return [{ store, c }, null];
+}
+
+async function getCharacter(env, userId, id) {
+  if (!CHAR_ID.test(id)) return fail(404, 'not_found');
+  const store = charStub(env, id);
+  const c = await store.getStory();
+  if (!c) return fail(404, 'not_found');
+  const mine = c.owner === userId;
+  return json({ character: { ...publicCharacter(c), mine }, chat: mine ? await store.getChat() : null });
+}
+
+async function chat(req, env, userId, id) {
+  const [owned, err] = await loadOwned(env, userId, id);
+  if (err) return err;
+  const body = await req.json().catch(() => ({}));
+  const message = String(body.message || '').trim().slice(0, 2000);
+  if (!message) return fail(400, 'bad_input');
+  const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : owned.c.lang;
+  return withMessage(req, env, userId, async (p, trace) => {
+    const state = await owned.store.getChat();
+    const reply = await replyAsCharacter(env, owned.c, { history: state.messages, message, persona: state.persona, memory: state.memory, lang }, p.premium, trace);
+    const now = Date.now();
+    state.messages.push({ role: 'user', text: message, at: now }, { role: 'character', text: reply, at: now + 1 });
+    await owned.store.saveChat(state);
+    return { reply, count: state.messages.length };
+  });
+}
+
+async function chatPicture(req, env, userId, id) {
+  const [owned, err] = await loadOwned(env, userId, id);
+  if (err) return err;
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  const denied = await takeAllowance(env, req, p, day, taken);
+  if (denied) { await refundAll(taken, day); return denied; }
+  const trace = newTrace();
+  try {
+    const state = await owned.store.getChat();
+    const last = [...state.messages].reverse().find((m) => m.role === 'character')?.text || owned.c.greeting;
+    const pic = await paintChatScene(env, owned.c, last, owned.c.style, p.premium, trace);
+    if (!pic) throw new ProviderBusyError('no picture');
+    const name = `chat-${Date.now()}.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+    await owned.store.putMedia(name, pic.type, pic.data);
+    const url = `${new URL(req.url).origin}/media/${id}/${name}`;
+    const target = [...state.messages].reverse().find((m) => m.role === 'character');
+    if (target) { target.image = url; await owned.store.saveChat(state); }
+    return json({ image: url, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
+  } catch (e) {
+    await refundAll(taken, day);
+    return json({ error: 'busy', ...debugInfo(req, trace) }, 503, timing(trace));
+  }
+}
+
+async function chatSettings(req, env, userId, id) {
+  const [owned, err] = await loadOwned(env, userId, id);
+  if (err) return err;
+  const body = await req.json().catch(() => ({}));
+  const state = await owned.store.getChat();
+  if (typeof body.persona === 'string') state.persona = body.persona.trim().slice(0, 400);
+  if (typeof body.memory === 'string') state.memory = body.memory.trim().slice(0, 1500);
+  await owned.store.saveChat(state);
+  return json({ ok: true, persona: state.persona, memory: state.memory });
+}
+
+async function chatRestart(env, userId, id) {
+  const [owned, err] = await loadOwned(env, userId, id);
+  if (err) return err;
+  const state = await owned.store.getChat();
+  state.messages = [];
+  await owned.store.saveChat(state);
+  return json({ ok: true });
 }
 
 export default {
@@ -239,6 +430,16 @@ export default {
       }
       if (url.pathname === '/api/ads/claim' && req.method === 'POST') return await claimAd(env, userId);
       if (url.pathname === '/api/stories' && req.method === 'POST') return await createStory(req, env, userId);
+      if (url.pathname === '/api/ideas' && req.method === 'POST') return await ideas(req, env, userId);
+      if (url.pathname === '/api/characters/draft' && req.method === 'POST') return await draft(req, env, userId);
+      if (url.pathname === '/api/characters' && req.method === 'POST') return await createCharacter(req, env, userId);
+      if (parts[0] === 'api' && parts[1] === 'characters' && parts.length === 3 && req.method === 'GET') return await getCharacter(env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'characters' && parts.length === 4 && req.method === 'POST') {
+        if (parts[3] === 'chat') return await chat(req, env, userId, parts[2]);
+        if (parts[3] === 'picture') return await chatPicture(req, env, userId, parts[2]);
+        if (parts[3] === 'settings') return await chatSettings(req, env, userId, parts[2]);
+        if (parts[3] === 'restart') return await chatRestart(env, userId, parts[2]);
+      }
       if (parts[0] === 'api' && parts[1] === 'stories' && parts.length === 4 && req.method === 'POST') {
         if (parts[3] === 'continue') return await continueStory(req, env, userId, parts[2]);
         if (parts[3] === 'report') return await report(req, env, userId, parts[2]);

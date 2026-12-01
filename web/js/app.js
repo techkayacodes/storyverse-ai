@@ -1,74 +1,16 @@
 import { LANGUAGES, getLanguage, currentLanguage, detectLanguage, setLanguage, t, formatNumber, languageName } from './i18n.js';
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
+import { esc, ICON, GENRES, STYLES, loadMine, saveMine, allStories, findStory, animate, onCleanup, onRedraw, redrawAll, resetView, sceneFor } from './ui.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
 import { canRecordVideo, recordStory, saveBlob, pictureBlob, fileNameFor } from './video.js';
 
-// Small inline icons for the player controls.
-const ICON = {
-  play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>',
-  pause: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>',
-  sound: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/></svg>',
-  translate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h8M8 3v2m2.5 0c-.8 4-3.5 7-6.5 8.5M6 9c1 2 3 3.5 5 4.5"/><path d="M12.5 21l4-9 4 9m-6.8-3h5.6"/></svg>',
-  video: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg>',
-  image: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>',
-};
-
-const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
-const STYLES = ['watercolor', 'anime', 'cinematic', 'storybook'];
-const MINE_KEY = 'storyverse.mine';
 
 const view = document.getElementById('view');
 const langSelect = document.getElementById('lang-select');
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-// ---------- user stories (kept in this browser until accounts exist) ----------
-function loadMine() {
-  try { return JSON.parse(localStorage.getItem(MINE_KEY)) || []; } catch { return []; }
-}
-function saveMine(list) {
-  try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch { /* storage full or blocked */ }
-}
-const allStories = () => [...loadMine(), ...SAMPLE_STORIES];
-const findStory = (id) => allStories().find((s) => s.id === id);
-
-// ---------- animation: one loop drives whatever is currently playing ----------
-const animations = new Set();
-let rafId = 0;
-function tick() {
-  // Use performance.now(), not the rAF timestamp: the timestamp can be earlier than the
-  // moment an animation started, which would give a negative elapsed time.
-  const now = performance.now() / 1000;
-  for (const a of animations) a(now);
-  rafId = animations.size ? requestAnimationFrame(tick) : 0;
-}
-function animate(fn) {
-  animations.add(fn);
-  if (!rafId) rafId = requestAnimationFrame(tick);
-  return () => animations.delete(fn);
-}
-let cleanups = [];
-// Still frames (thumbnails, style previews) that need redrawing when the window resizes.
-let redrawers = [];
-function resetView() {
-  cleanups.forEach((fn) => fn());
-  cleanups = [];
-  redrawers = [];
-  animations.clear();
-  stopSpeaking();
-}
-
-// A scene's visual: its AI picture when it has one (and it has loaded), otherwise procedural art.
-// Returns a painter: (ctx, w, h, t) => void.
-function sceneFor(story, i, onReady) {
-  const art = buildScene(`${story.id}:${i}`, story.genre, story.style);
-  const url = story.scenes[i]?.image;
-  const pic = url ? getImage(url, onReady) : null;
-  return (ctx, w, h, t) => (pic?.ready ? drawPicture(ctx, w, h, pic.img, t, i % 2 ? -1 : 1) : drawScene(ctx, w, h, art, t));
-}
 
 // ---------- shell ----------
 function renderShell() {
@@ -114,7 +56,7 @@ function wireCards(root) {
     const still = () => { const [ctx, w, h] = fitCanvas(canvas); scenes[0](ctx, w, h, 0); };
     const scenes = story.scenes.map((_, i) => sceneFor(story, i, () => { if (!stop) still(); }));
     requestAnimationFrame(still);
-    redrawers.push(() => { if (!stop) still(); });
+    onRedraw(() => { if (!stop) still(); });
     const start = () => {
       if (stop) return;
       const t0 = performance.now() / 1000;
@@ -164,7 +106,7 @@ function homeView() {
   const heroCanvas = view.querySelector('.hero-art canvas');
   const heroScenes = SAMPLE_STORIES.slice(0, 4).map((s) => sceneFor(s, 0));
   const t0 = performance.now() / 1000;
-  cleanups.push(animate((now) => {
+  onCleanup(animate((now) => {
     const el = now - t0;
     const [ctx, w, h] = fitCanvas(heroCanvas);
     heroScenes[Math.floor(el / 5) % heroScenes.length](ctx, w, h, el % 5);
@@ -225,7 +167,7 @@ function createView() {
     });
   };
   requestAnimationFrame(drawStyles);
-  redrawers.push(drawStyles);
+  onRedraw(drawStyles);
   form.addEventListener('change', (e) => { if (e.target.name === 'genre') drawStyles(); });
 
   form.addEventListener('submit', async (e) => {
@@ -411,7 +353,7 @@ function premiumView() {
   // Coming back from the web checkout: check the subscription again.
   const onFocus = () => render(true);
   window.addEventListener('focus', onFocus);
-  cleanups.push(() => window.removeEventListener('focus', onFocus));
+  onCleanup(() => window.removeEventListener('focus', onFocus));
 }
 
 function mineView() {
@@ -519,7 +461,7 @@ function storyView(id) {
   // Narration: the server's recording when the scene has one, otherwise the device's voice.
   let audio = null;
   function stopAudio() { if (audio) { audio.pause(); audio = null; } stopSpeaking(); }
-  cleanups.push(stopAudio);
+  onCleanup(stopAudio);
   function speak() {
     if (!narrate) return;
     stopAudio();
@@ -540,7 +482,7 @@ function storyView(id) {
   }
 
   let pausedAt = 0;
-  cleanups.push(animate((now) => {
+  onCleanup(animate((now) => {
     const el = playing ? now - sceneStart : pausedAt;
     if (playing) pausedAt = el;
     const d = duration(index);
@@ -673,7 +615,7 @@ function storyView(id) {
     if (e.key === 'ArrowLeft') go(index + (lang.dir === 'rtl' ? 1 : -1));
   };
   document.addEventListener('keydown', onKey);
-  cleanups.push(() => document.removeEventListener('keydown', onKey));
+  onCleanup(() => document.removeEventListener('keydown', onKey));
 
   renderStatic();
 }
@@ -700,7 +642,7 @@ window.addEventListener('hashchange', route);
 let resizeTimer;
 // Only redraw canvases on resize. Re-rendering the view would wipe a half-typed form,
 // and on phones the on-screen keyboard fires resize events.
-window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => redrawers.forEach((fn) => fn()), 150); });
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => redrawAll(), 150); });
 
 setupNativeShell();
 registerServiceWorker();

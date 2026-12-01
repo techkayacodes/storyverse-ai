@@ -11,7 +11,7 @@ const LANGUAGE_NAMES = {
 export const SUPPORTED_LANGS = Object.keys(LANGUAGE_NAMES);
 
 
-const STYLE_PROMPTS = {
+export const STYLE_PROMPTS = {
   watercolor: 'soft watercolor painting, gentle washes, paper texture',
   anime: 'vibrant anime illustration, clean line art, cel shading',
   cinematic: 'cinematic film still, dramatic lighting, shallow depth of field',
@@ -105,14 +105,18 @@ function parseJson(text) {
   throw new Error('Model did not return JSON');
 }
 
-async function gemini(env, { key, model, prompt, schema }) {
+// Each provider takes a system instruction and a conversation ([{ role: 'user'|'assistant', content }]).
+// With `schema` (Gemini) or `json: true` the reply is parsed as JSON; otherwise plain text is returned.
+async function gemini(env, { key, model, system, messages, schema, json }) {
   const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.9 },
+      systemInstruction: { parts: [{ text: system }] },
+      contents: messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
+      generationConfig: json
+        ? { responseMimeType: 'application/json', ...(schema ? { responseSchema: schema } : {}), temperature: 0.9 }
+        : { temperature: 0.95, maxOutputTokens: 900 },
     }),
   });
   if (res.status === 429 || res.status >= 500) throw new ProviderBusyError(`Gemini ${res.status}`);
@@ -120,40 +124,43 @@ async function gemini(env, { key, model, prompt, schema }) {
   const data = await res.json();
   const text = data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '';
   if (!text) throw new Error(`Gemini returned no text (${data.candidates?.[0]?.finishReason || data.promptFeedback?.blockReason || 'unknown'})`);
-  return parseJson(text);
+  return json ? parseJson(text) : text.trim();
 }
 
-async function openai(env, { prompt }) {
+async function openai(env, { system, messages, json }) {
   const res = await fetchWithTimeout('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.OPENAI_API_KEY}` },
     body: JSON.stringify({
       model: env.OPENAI_PREMIUM_MODEL,
-      response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
+      ...(json ? { response_format: { type: 'json_object' } } : {}),
+      messages: [{ role: 'system', content: system }, ...messages],
     }),
   });
   if (res.status === 429 || res.status >= 500) throw new ProviderBusyError(`OpenAI ${res.status}`);
   if (!res.ok) throw new Error(`OpenAI ${res.status}: ${(await res.text()).slice(0, 300)}`);
   const data = await res.json();
-  return parseJson(data.choices?.[0]?.message?.content || '');
+  const text = data.choices?.[0]?.message?.content || '';
+  return json ? parseJson(text) : text.trim();
 }
 
-async function workersText(env, { prompt }) {
+async function workersText(env, { system, messages, json }) {
   const out = await withTimeout(env.AI.run(env.FALLBACK_TEXT_MODEL, {
-    messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: prompt }],
+    messages: [{ role: 'system', content: system }, ...messages],
     max_tokens: 2048,
   }), 60000, 'fallback text');
-  return parseJson(typeof out.response === 'string' ? out.response : JSON.stringify(out.response));
+  const text = typeof out.response === 'string' ? out.response : JSON.stringify(out.response);
+  return json ? parseJson(text) : String(text).trim();
 }
 
 // Try providers in order; the first that succeeds wins.
-async function generateJson(env, { premium, prompt, schema, trace }) {
+export async function generate(env, { premium, system = SYSTEM, messages, schema, json = false, trace, label = 'text' }) {
+  const args = { system, messages, schema, json };
   const attempts = [];
-  if (premium && env.OPENAI_API_KEY && env.OPENAI_PREMIUM_MODEL) attempts.push(['text_openai', () => openai(env, { prompt })]);
-  if (premium && env.GEMINI_PREMIUM_API_KEY) attempts.push(['text_gemini_premium', () => gemini(env, { key: env.GEMINI_PREMIUM_API_KEY, model: env.PREMIUM_TEXT_MODEL, prompt, schema })]);
-  if (env.GEMINI_API_KEY) attempts.push(['text_gemini', () => gemini(env, { key: env.GEMINI_API_KEY, model: env.FREE_TEXT_MODEL, prompt, schema })]);
-  attempts.push(['text_workers_ai', () => workersText(env, { prompt })]);
+  if (premium && env.OPENAI_API_KEY && env.OPENAI_PREMIUM_MODEL) attempts.push([`${label}_openai`, () => openai(env, args)]);
+  if (premium && env.GEMINI_PREMIUM_API_KEY) attempts.push([`${label}_gemini_premium`, () => gemini(env, { ...args, key: env.GEMINI_PREMIUM_API_KEY, model: env.PREMIUM_TEXT_MODEL })]);
+  if (env.GEMINI_API_KEY) attempts.push([`${label}_gemini`, () => gemini(env, { ...args, key: env.GEMINI_API_KEY, model: env.FREE_TEXT_MODEL })]);
+  attempts.push([`${label}_workers_ai`, () => workersText(env, args)]);
 
   let lastErr;
   for (const [name, attempt] of attempts) {
@@ -161,6 +168,11 @@ async function generateJson(env, { premium, prompt, schema, trace }) {
   }
   throw lastErr instanceof ProviderBusyError ? lastErr : new ProviderBusyError(lastErr?.message || 'no text provider');
 }
+
+const generateJson = (env, { premium, prompt, schema, trace }) =>
+  generate(env, { premium, messages: [{ role: 'user', content: prompt }], schema, json: true, trace });
+
+export const languageName = (code) => LANGUAGE_NAMES[code] || 'English';
 
 function cleanScene(s) {
   return { text: String(s.text || '').slice(0, 600), en: String(s.en || '').slice(0, 600), visual: String(s.visual || '').slice(0, 600) };
@@ -181,11 +193,11 @@ export async function writeNextScene(env, story, premium, trace) {
 
 // One picture per scene. Returns JPEG bytes, or null if the image service is out of quota
 // (the app then shows its procedural art for that scene).
-export async function paintScene(env, { visual, style, genre }, premium, trace) {
+export async function paintScene(env, { visual, style, genre, prompt }, premium, trace) {
   if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
   const run = async () => {
     const out = await withTimeout(env.AI.run(env.IMAGE_MODEL, {
-      prompt: `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. No text, no letters, no watermark.`,
+      prompt: prompt || `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. No text, no letters, no watermark.`,
       steps: Number(premium ? env.PREMIUM_IMAGE_STEPS : env.FREE_IMAGE_STEPS),
     }), 40000, 'image');
     if (!out?.image) throw new Error('no image in response');
