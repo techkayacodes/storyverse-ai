@@ -170,7 +170,7 @@ async function createStory(req, env, userId) {
     const media = [];
     const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media, trace)));
     const story = {
-      id, lang, genre, style, owner: userId, author: null, likes: 0, createdAt: Date.now(),
+      id, lang, genre, style, prompt, owner: userId, author: null, likes: 0, createdAt: Date.now(),
       title: written.title, titleEn: written.titleEn && written.titleEn !== written.title ? written.titleEn : undefined,
       scenes, visuals: written.scenes.map((s) => s.visual),
     };

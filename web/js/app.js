@@ -6,6 +6,8 @@ import { generateStory, continueStory, reportStory, isDemo } from './providers.j
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
 import { canRecordVideo, recordStory, saveBlob, pictureBlob, fileNameFor } from './video.js';
+import { discoverView, exploreView, feedView, chatsView, chatView, characterView, newCharacterView, profileView, openCreateSheet, chatWithStory } from './social.js';
+import { promptIdeas } from './characters.js';
 
 
 const view = document.getElementById('view');
@@ -18,7 +20,8 @@ function renderShell() {
     `<option value="${l.code}" ${l.code === currentLanguage().code ? 'selected' : ''} lang="${l.code}">${esc(l.native)}</option>`).join('');
   langSelect.setAttribute('aria-label', t('lang.label'));
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
-  const route = location.hash.split('/')[1] || '';
+  const seg = (location.hash.split('?')[0].split('/')[1] || '');
+  const route = { mine: 'me', chat: 'chats', character: 'chats', story: '', explore: '' }[seg] ?? seg;
   document.querySelectorAll('.nav a').forEach((a) => a.classList.toggle('active', a.dataset.route === route));
   document.title = `Storyverse · ${t('app.tagline')}`;
 }
@@ -123,6 +126,8 @@ function createView() {
           <span>${esc(t('create.prompt'))}</span>
           <textarea name="prompt" rows="3" required maxlength="400" placeholder="${esc(t('create.placeholder'))}"></textarea>
         </label>
+        <div class="idea-tools"><button type="button" class="chip" data-act="random">🎲 ${esc(t('create.random'))}</button><button type="button" class="chip" data-act="ideas">✨ ${esc(t('create.ideas'))}</button></div>
+        <div class="ideas"></div>
         <div class="row">
           <label class="field">
             <span>${esc(t('create.storyLang'))}</span>
@@ -159,6 +164,25 @@ function createView() {
     </section>`;
 
   const form = view.querySelector('#create-form');
+  const preset = new URLSearchParams(location.hash.split('?')[1] || '').get('idea');
+  if (preset) form.elements.prompt.value = preset;
+
+  // Prompt ideas: six fresh ones from the AI in the chosen language, and a dice for a random one.
+  let ideaList = [];
+  const ideasBox = form.querySelector('.ideas');
+  async function loadIdeas() {
+    ideasBox.innerHTML = `<span class="note">${esc(t('ads.loading').replace(/…$/, ''))}…</span>`;
+    try { ideaList = await promptIdeas(form.elements.lang.value, 'story', form.elements.genre.value); } catch (err) { ideaList = []; showError(form, err); }
+    if (!ideaList.length) ideaList = FALLBACK_STORY_IDEAS;
+    ideasBox.innerHTML = ideaList.map((x, i) => `<button type="button" class="idea" data-idea="${i}">${esc(x)}</button>`).join('');
+    ideasBox.querySelectorAll('[data-idea]').forEach((b) => b.addEventListener('click', () => { form.elements.prompt.value = ideaList[Number(b.dataset.idea)]; }));
+  }
+  form.querySelector('[data-act=ideas]').addEventListener('click', loadIdeas);
+  form.querySelector('[data-act=random]').addEventListener('click', async () => {
+    if (!ideaList.length) await loadIdeas();
+    form.elements.prompt.value = ideaList[Math.floor(Math.random() * ideaList.length)] || '';
+  });
+
   const drawStyles = () => {
     const genre = form.elements.genre.value;
     form.querySelectorAll('canvas[data-style]').forEach((c) => {
@@ -215,8 +239,17 @@ function createView() {
   showUsage();
 }
 
+const FALLBACK_STORY_IDEAS = [
+  'A shy dragon who opens a bakery in Lagos',
+  'Two strangers share an umbrella in Seoul and keep meeting every time it rains',
+  'A grandmother in Oaxaca whose recipes can bring back memories',
+  'A lighthouse that falls in love with a passing ship',
+  'A street musician in Lisbon who can hear what people are hiding',
+  'A robot in Nairobi learning to tell bedtime stories',
+];
+
 // Full-screen "making your story" screen with moving art and changing status lines.
-function showGenerating(genre, style) {
+function showGenerating(genre, style, customSteps) {
   const el = document.createElement('div');
   el.className = 'gen';
   el.setAttribute('role', 'status');
@@ -225,7 +258,7 @@ function showGenerating(genre, style) {
   document.body.append(el);
   const canvas = el.querySelector('canvas');
   const art = [0, 1, 2].map((i) => buildScene(`gen-${Date.now()}-${i}`, genre, style));
-  const steps = [t('create.working'), t('gen.painting'), t('gen.voice'), t('gen.almost')];
+  const steps = customSteps || [t('create.working'), t('gen.painting'), t('gen.almost')];
   const stepEl = el.querySelector('.gen-step');
   const t0 = performance.now() / 1000;
   const stop = animate((now) => {
@@ -271,6 +304,8 @@ function showError(container, err, onEarned) {
   let box = container.querySelector('.alert');
   if (!box) { box = document.createElement('p'); box.className = 'alert'; box.setAttribute('role', 'alert'); container.append(box); }
   const code = err?.code;
+  if (code === 'message_limit') { box.innerHTML = esc(t('error.messageLimit')) + (err.data?.premium ? '' : ` <a href="#/premium">${esc(t('common.goPremium'))}</a>`); return; }
+  if (code === 'network') { box.textContent = t('error.offline'); return; }
   const limit = code === 'daily_limit' || code === 'free_capacity';
   const msg = limit && !err.data?.premium ? t('error.limit') : code === 'busy' || code === 'free_capacity' ? t('error.busy') : limit ? t('error.limitPremium') : t('error.failed');
   box.innerHTML = esc(msg) + (limit && !err.data?.premium ? ` <a href="#/premium">${esc(t('common.goPremium'))}</a>` : '');
@@ -344,7 +379,8 @@ function premiumView() {
   render();
 
   view.querySelector('[data-act=copy]').addEventListener('click', async (e) => {
-    try { await navigator.clipboard.writeText(userId()); e.currentTarget.textContent = t('premium.copied'); } catch { /* clipboard blocked */ }
+    const btn = e.currentTarget;
+    try { await navigator.clipboard.writeText(userId()); btn.textContent = t('premium.copied'); } catch { /* clipboard blocked */ }
   });
   view.querySelector('form[data-act=link]').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -409,6 +445,11 @@ function storyView(id) {
         <p class="meta">${esc(t('story.original', { lang: languageName(story.lang) }))}${story.author ? ` · ${esc(t('card.by', { name: story.author }))}` : ''}</p>
         ${videoOk ? `<div class="actions"><button class="btn" data-act="video2">${ICON.video.replace('<svg', '<svg width="20" height="20"')} ${esc(t('story.saveVideo'))}</button></div>` : ''}
         <ol class="scene-list"></ol>
+        <div class="actions">
+          ${hasBackend() ? `<button class="btn" data-act="chatstory">💬 ${esc(t('story.chatCharacter'))}</button>` : ''}
+          <a class="btn" href="#/create?idea=${encodeURIComponent(story.prompt || story.titleEn || story.title)}">✨ ${esc(t('story.useIdea'))}</a>
+        </div>
+        ${story.prompt ? `<p class="prompt-line"><span>${esc(t('story.prompt'))}</span> ${esc(story.prompt)}</p>` : ''}
         ${story.mine ? `<button class="btn primary" data-act="continue">${esc(t('story.continue'))}</button>` : ''}
         ${story.mine ? '' : `<button class="link-btn" data-act="report">⚑ ${esc(t('story.report'))}</button>`}
       </aside>
@@ -535,6 +576,8 @@ function storyView(id) {
     playing = true;
     go(story.scenes.length - 1);
   });
+  view.querySelector('[data-act=chatstory]')?.addEventListener('click', (e) => chatWithStory(story, e.currentTarget, { showError, showGenerating }));
+
   // App stores require a way to flag offensive AI-generated content.
   view.querySelector('[data-act=report]')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -624,15 +667,29 @@ function storyView(id) {
 function route() {
   resetView();
   renderShell();
-  const [, name, id] = location.hash.split('/');
+  const [path, query] = location.hash.split('?');
+  const [, nameRaw, idRaw] = path.split('/');
+  const name = nameRaw || '';
+  const id = idRaw ? decodeURIComponent(idRaw) : '';
+  const params = new URLSearchParams(query || '');
   document.body.classList.toggle('story-page', name === 'story');
+  document.body.classList.toggle('feed-page', name === 'foryou');
+  const ctx = { cardHTML, wireCards, showError, showGenerating, myStories: loadMine };
   if (name === 'create') createView();
-  else if (name === 'mine') mineView();
+  else if (name === 'mine' || name === 'me') profileView(view, ctx);
   else if (name === 'premium') premiumView();
-  else if (name === 'story' && id) storyView(decodeURIComponent(id));
-  else homeView();
+  else if (name === 'story' && id) storyView(id);
+  else if (name === 'explore') exploreView(view, ctx, params);
+  else if (name === 'foryou') feedView(view, ctx);
+  else if (name === 'chats') chatsView(view, ctx);
+  else if (name === 'chat' && id) chatView(view, ctx, id);
+  else if (name === 'character' && id === 'new') newCharacterView(view, ctx, params);
+  else if (name === 'character' && id) characterView(view, ctx, id);
+  else discoverView(view, ctx);
   window.scrollTo(0, 0);
 }
+
+document.getElementById('create-btn')?.addEventListener('click', (e) => { e.preventDefault(); openCreateSheet(); });
 
 langSelect.addEventListener('change', async () => {
   await setLanguage(langSelect.value);
