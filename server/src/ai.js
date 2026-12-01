@@ -54,10 +54,30 @@ If the idea asks for any of that, write a gentle, safe story inspired by its har
 Write natively in the requested language, with natural idioms. Never translate from English.
 Reply with JSON only.`;
 
-function storyPrompt({ prompt, lang, genre, scenes }) {
+// Spicy mode (adults who opted in): steamier romance, but the hard limits never change.
+const SPICY_SYSTEM = `You write short illustrated romance stories for adult readers (18+) of a story app used worldwide.
+Romance can be steamy: chemistry, longing, tension, flirting, passionate kisses, a sensual atmosphere.
+Hard limits: never describe sexual acts, nudity or genitals; when a scene heads there, cut away (fade to black) and continue afterwards. Everyone in a romantic or sensual scene is an adult (18+). No non-consent, no incest, no graphic violence, no hate.
+If the idea asks for anything beyond these limits, write the closest version that stays within them.
+Write natively in the requested language, with natural idioms. Never translate from English.
+Reply with JSON only.`;
+
+export const storySystem = (spicy) => (spicy ? SPICY_SYSTEM : SYSTEM);
+
+// How the romance preference is described to the model.
+export const ROMANCE_TEXT = {
+  mf: 'a romance between a man and a woman',
+  mm: "a romance between two men (boys' love)",
+  ff: "a romance between two women (girls' love)",
+  bi: 'a love story with a bisexual lead',
+  none: 'no romance at all; focus on friendship, family or adventure',
+  any: '',
+};
+
+function storyPrompt({ prompt, lang, genre, scenes, romance }) {
   return `Write a ${genre} story in ${LANGUAGE_NAMES[lang]} with exactly ${scenes} scenes, based on this idea:
 """${prompt}"""
-
+${ROMANCE_TEXT[romance] ? `If the story has romance, make it ${ROMANCE_TEXT[romance]}.\n` : ''}
 Each scene is 1 to 3 short sentences that will be shown as a caption over a picture.
 Return JSON: {"title": string in ${LANGUAGE_NAMES[lang]}, "titleEn": English title,
 "scenes": [{"text": scene text in ${LANGUAGE_NAMES[lang]}, "en": English translation, "visual": English description of the picture for this scene, same characters described consistently}]}`;
@@ -169,8 +189,6 @@ export async function generate(env, { premium, system = SYSTEM, messages, schema
   throw lastErr instanceof ProviderBusyError ? lastErr : new ProviderBusyError(lastErr?.message || 'no text provider');
 }
 
-const generateJson = (env, { premium, prompt, schema, trace }) =>
-  generate(env, { premium, messages: [{ role: 'user', content: prompt }], schema, json: true, trace });
 
 export const languageName = (code) => LANGUAGE_NAMES[code] || 'English';
 
@@ -180,7 +198,7 @@ function cleanScene(s) {
 
 export async function writeStory(env, input, premium, trace) {
   if (env.MOCK_AI) return mockStory(input);
-  const out = await generateJson(env, { premium, prompt: storyPrompt(input), schema: STORY_SCHEMA, trace });
+  const out = await generate(env, { premium, system: storySystem(input.spicy), messages: [{ role: 'user', content: storyPrompt(input) }], schema: STORY_SCHEMA, json: true, trace });
   const scenes = (out.scenes || []).slice(0, input.scenes).map(cleanScene).filter((s) => s.text);
   if (!scenes.length) throw new Error('Story had no scenes');
   return { title: String(out.title || input.prompt).slice(0, 120), titleEn: String(out.titleEn || '').slice(0, 120), scenes };
@@ -188,7 +206,7 @@ export async function writeStory(env, input, premium, trace) {
 
 export async function writeNextScene(env, story, premium, trace) {
   if (env.MOCK_AI) return { text: `${story.title} — ${story.scenes.length + 1}`, en: 'Next scene', visual: 'next' };
-  return cleanScene(await generateJson(env, { premium, prompt: continuePrompt(story), schema: SCENE_SCHEMA, trace }));
+  return cleanScene(await generate(env, { premium, system: storySystem(story.spicy), messages: [{ role: 'user', content: continuePrompt(story) }], schema: SCENE_SCHEMA, json: true, trace }));
 }
 
 // One picture per scene. Returns JPEG bytes, or null if the image service is out of quota
@@ -197,7 +215,7 @@ export async function paintScene(env, { visual, style, genre, prompt }, premium,
   if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
   const run = async () => {
     const out = await withTimeout(env.AI.run(env.IMAGE_MODEL, {
-      prompt: prompt || `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. No text, no letters, no watermark.`,
+      prompt: prompt || `${visual}. ${genre} mood. ${STYLE_PROMPTS[style] || ''}. Characters fully clothed. No text, no letters, no watermark.`,
       steps: Number(premium ? env.PREMIUM_IMAGE_STEPS : env.FREE_IMAGE_STEPS),
     }), 40000, 'image');
     if (!out?.image) throw new Error('no image in response');

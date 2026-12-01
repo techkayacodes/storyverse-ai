@@ -9,13 +9,27 @@ import assert from 'node:assert/strict';
 // uses it, so the test runs from a copy of wrangler.toml without that binding.
 writeFileSync('wrangler.test.toml', readFileSync('wrangler.toml', 'utf8').replace(/\[ai\]\s*binding = "AI"\s*/, ''));
 
+// A signing key standing in for Google's, so the test can make Firebase-style sign-in tokens.
+const { publicKey, privateKey } = await crypto.subtle.generateKey(
+  { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+const jwk = { ...(await crypto.subtle.exportKey('jwk', publicKey)), kid: 'test-key', alg: 'RS256', use: 'sig' };
+const PROJECT = 'storyverse-test';
+const b64 = (o) => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url');
+async function token(uid, extra = {}) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = b64({ alg: 'RS256', kid: 'test-key', typ: 'JWT' });
+  const body = b64({ iss: `https://securetoken.google.com/${PROJECT}`, aud: PROJECT, sub: uid, iat: now, exp: now + 3600, email: `${uid}@example.com`, email_verified: true, firebase: { sign_in_provider: 'password' }, ...extra });
+  const sig = Buffer.from(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', privateKey, Buffer.from(`${head}.${body}`))).toString('base64url');
+  return `${head}.${body}.${sig}`;
+}
+
 const PORT = 8799;
 const BASE = `http://127.0.0.1:${PORT}`;
 const free = 'freeuser-' + Math.random().toString(36).slice(2, 12);
 const premium = 'premium-' + Math.random().toString(36).slice(2, 12);
 
 const dev = spawn('npx', ['wrangler', 'dev', '-c', 'wrangler.test.toml', '--port', String(PORT), '--ip', '127.0.0.1',
-  '--var', 'MOCK_AI:1', '--var', 'MOCK_BILLING:1', '--var', 'FREE_DAILY_STORIES:2', '--var', 'STORIES_PER_AD:1', '--var', 'ADS_PER_DAY:5', '--var', 'PREMIUM_DAILY_STORIES:40', '--var', 'FREE_DAILY_PER_IP:10', '--persist-to', '.wrangler/test-state'],
+  '--var', 'MOCK_AI:1', '--var', 'MOCK_BILLING:1', '--var', 'FREE_DAILY_STORIES:2', '--var', 'STORIES_PER_AD:1', '--var', 'ADS_PER_DAY:5', '--var', 'PREMIUM_DAILY_STORIES:40', '--var', 'FREE_DAILY_PER_IP:10', '--var', `FIREBASE_PROJECT_ID:${PROJECT}`, '--var', `FIREBASE_TEST_JWKS:${JSON.stringify({ keys: [jwk] })}`, '--persist-to', '.wrangler/test-state'],
   { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
 let log = '';
 dev.stdout.on('data', (d) => { log += d; });
@@ -23,10 +37,10 @@ dev.stderr.on('data', (d) => { log += d; });
 
 // Reads the whole body up front so connections are always released, then hands back
 // a Response-like object that still supports .json().
-async function call(path, { user, body, method } = {}) {
+async function call(path, { user, body, method, auth } = {}) {
   const res = await fetch(BASE + path, {
     method: method || (body ? 'POST' : 'GET'),
-    headers: { 'Content-Type': 'application/json', ...(user ? { 'X-User-Id': user } : {}) },
+    headers: { 'Content-Type': 'application/json', ...(user ? { 'X-User-Id': user } : {}), ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(15000),
   });
@@ -193,6 +207,59 @@ try {
     const c = (await res.json()).character;
     assert.equal(c.image, null);
     assert.equal((await (await call('/api/me', { user: premium })).json()).used, before);
+  });
+
+  // ---------- accounts ----------
+  const alice = await token('aliceUid0000000000000000001');
+  const bob = await token('bobUid000000000000000000002');
+
+  await test('rejects forged or expired sign-in tokens', async () => {
+    const forged = alice.slice(0, -4) + 'AAAA';
+    assert.equal((await call('/api/me', { auth: forged })).status, 401);
+    const expired = await token('aliceUid0000000000000000001', { exp: Math.floor(Date.now() / 1000) - 3600 });
+    assert.equal((await call('/api/me', { auth: expired })).status, 401);
+    const otherProject = await token('aliceUid0000000000000000001', { aud: 'someone-else' });
+    assert.equal((await call('/api/me', { auth: otherProject })).status, 401);
+  });
+
+  await test('accounts save a profile with a unique username', async () => {
+    const res = await call('/api/profile', { auth: alice, body: { name: 'Alice', username: 'Alice_Reads', birthYear: 1994,
+      prefs: { categories: ['romance', 'fantasy', 'mystery', 'horror', 'comedy', 'family'], languages: { main: 'en', extra: ['es', 'xx'] }, romance: 'mm', genders: ['male'], spicy: true } } });
+    assert.equal(res.status, 200);
+    const { profile } = await res.json();
+    assert.equal(profile.username, 'alice_reads');
+    assert.equal(profile.adult, true);
+    assert.equal(profile.prefs.categories.length, 5, 'top 5 only');
+    assert.deepEqual(profile.prefs.languages, { main: 'en', extra: ['es'] });
+    assert.equal(profile.prefs.spicy, true);
+    assert.equal((await call('/api/profile', { auth: bob, body: { username: 'alice_reads' } })).status, 409);
+    assert.equal((await (await call('/api/username/alice_reads', { auth: bob })).json()).available, false);
+    assert.equal((await (await call('/api/username/bob_writes', { auth: bob })).json()).available, true);
+    const got = await (await call('/api/profile', { auth: alice })).json();
+    assert.equal(got.account.email, 'aliceUid0000000000000000001@example.com');
+  });
+
+  await test('Spicy is only for adults who switched it on', async () => {
+    const teen = await (await call('/api/profile', { auth: bob, body: { username: 'bob_writes', birthYear: new Date().getUTCFullYear() - 15, prefs: { spicy: true } } })).json();
+    assert.equal(teen.profile.adult, false);
+    assert.equal(teen.profile.prefs.spicy, false);
+    const fields = { name: 'Spicy test', tagline: 'x', personality: 'bold', greeting: 'Hi.', spicy: true };
+    const adultChar = (await (await call('/api/characters', { auth: alice, body: fields })).json()).character;
+    assert.equal(adultChar.spicy, true);
+    const teenChar = (await (await call('/api/characters', { auth: bob, body: fields })).json()).character;
+    assert.equal(teenChar.spicy, false);
+    const guestChar = (await (await call('/api/characters', { user: premium, body: fields })).json()).character;
+    assert.equal(guestChar.spicy, false);
+  });
+
+  await test("a guest's characters move into their new account", async () => {
+    const guest = 'guest-' + Math.random().toString(36).slice(2, 14);
+    const c = (await (await call('/api/characters', { user: guest, body: { name: 'Mine', tagline: 't', personality: 'p', greeting: 'Hello.', seedId: 'kaito' } })).json()).character;
+    assert.equal((await (await call(`/api/characters/${c.id}`, { auth: alice })).json()).character.mine, false);
+    const r = await (await call('/api/account/claim', { auth: alice, body: { installId: guest, characters: [c.id] } })).json();
+    assert.equal(r.moved, 1);
+    assert.equal((await (await call(`/api/characters/${c.id}`, { auth: alice })).json()).character.mine, true);
+    assert.equal((await (await call(`/api/characters/${c.id}`, { user: guest })).json()).character.mine, false);
   });
 
   await test('rejects bad input', async () => {

@@ -14,6 +14,10 @@
 //   POST /api/characters/:id/picture  paint the current moment of the chat
 //   POST /api/characters/:id/settings save your persona and the character's memory
 //   POST /api/characters/:id/restart  clear the chat
+//   GET  /api/profile                 your account profile (signed-in users)
+//   POST /api/profile                 save name, username, birth year and preferences
+//   GET  /api/username/:name          is this username free?
+//   POST /api/account/claim           move a guest's stories and characters into the account
 //   GET  /api/admin/reports           moderation queue (needs ADMIN_TOKEN)
 //   GET  /media/:storyId/:file        pictures and audio
 //
@@ -25,6 +29,8 @@ import { isPremium } from './billing.js';
 import { verifyGoogleCallback } from './ads.js';
 import { draftCharacter, cleanCharacter, replyAsCharacter, paintCharacter, paintChatScene, promptIdeas, chatSystem } from './characters.js';
 import { generate } from './ai.js';
+import { verifyFirebaseToken, accountUserId, USERNAME, ROMANCE, cleanPrefs, isAdult } from './auth.js';
+import { CATEGORIES } from './characters.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -34,7 +40,7 @@ const USER_ID = /^[A-Za-z0-9_-]{16,64}$/;
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, X-User-Id',
+  'Access-Control-Allow-Headers': 'Content-Type, X-User-Id, Authorization, X-Debug',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -163,14 +169,16 @@ async function createStory(req, env, userId) {
 
   const trace = newTrace();
   try {
-    const written = await writeStory(env, { prompt, lang, genre, scenes: sceneCount }, p.premium, trace);
+    const romance = romanceOf(body.romance);
+    const spicy = body.spicy === true && (await spicyAllowed(env, userId));
+    const written = await writeStory(env, { prompt, lang, genre, scenes: sceneCount, romance, spicy }, p.premium, trace);
     const id = 's-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     const origin = new URL(req.url).origin;
     const meta = { lang, genre, style };
     const media = [];
     const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media, trace)));
     const story = {
-      id, lang, genre, style, prompt, owner: userId, author: null, likes: 0, createdAt: Date.now(),
+      id, lang, genre, style, prompt, romance, spicy, owner: userId, author: null, likes: 0, createdAt: Date.now(),
       title: written.title, titleEn: written.titleEn && written.titleEn !== written.title ? written.titleEn : undefined,
       scenes, visuals: written.scenes.map((s) => s.visual),
     };
@@ -230,6 +238,65 @@ async function media(env, storyId, name) {
   });
 }
 
+// ---------- accounts ----------
+const profileStub = (env, userId) => userStub(env, `u:${userId}`);
+const isAccount = (userId) => userId.startsWith('fb-');
+
+// Spicy (18+) content only for signed-in adults who switched it on.
+async function spicyAllowed(env, userId) {
+  if (!isAccount(userId)) return false;
+  const prof = await profileStub(env, userId).getProfile();
+  return !!(prof && prof.adult && prof.prefs?.spicy);
+}
+const romanceOf = (v) => (ROMANCE.includes(v) ? v : 'any');
+
+async function getProfile(env, userId, account) {
+  if (!isAccount(userId)) return json({ profile: null, account: null });
+  const prof = await profileStub(env, userId).getProfile();
+  return json({ profile: prof, account: { email: account?.email || '', emailVerified: !!account?.emailVerified, provider: account?.provider || '' } });
+}
+
+async function saveProfile(req, env, userId) {
+  if (!isAccount(userId)) return fail(403, 'account_required');
+  const body = await req.json().catch(() => null);
+  if (!body) return fail(400, 'bad_json');
+  const store = profileStub(env, userId);
+  const old = (await store.getProfile()) || {};
+  const username = String(body.username ?? old.username ?? '').trim().toLowerCase();
+  if (!USERNAME.test(username)) return fail(400, 'bad_username');
+  if (username !== old.username) {
+    const ok = await userStub(env, '__usernames__').claimUsername(username, userId, old.username);
+    if (!ok) return fail(409, 'username_taken');
+  }
+  const birthYear = Number.isInteger(body.birthYear) && body.birthYear > 1900 && body.birthYear <= new Date().getUTCFullYear() ? body.birthYear : old.birthYear ?? null;
+  const adult = isAdult(birthYear);
+  const prefs = cleanPrefs(body.prefs ?? old.prefs, SUPPORTED_LANGS, CATEGORIES);
+  if (!adult) prefs.spicy = false;
+  const profile = { ...old, name: String(body.name ?? old.name ?? '').trim().slice(0, 60), username, birthYear, adult, prefs, updatedAt: Date.now() };
+  await store.setProfile(profile);
+  return json({ profile });
+}
+
+async function usernameFree(env, userId, name) {
+  const n = String(name || '').toLowerCase();
+  if (!USERNAME.test(n)) return json({ available: false, reason: 'bad_username' });
+  const owner = await userStub(env, '__usernames__').usernameOwner(n);
+  return json({ available: !owner || owner === userId });
+}
+
+// After signing up, the app hands over what the person made as a guest.
+async function claim(req, env, userId) {
+  if (!isAccount(userId)) return fail(403, 'account_required');
+  const body = await req.json().catch(() => ({}));
+  const from = String(body.installId || '');
+  if (!USER_ID.test(from) || isAccount(from)) return fail(400, 'bad_input');
+  const ids = [...(Array.isArray(body.stories) ? body.stories : []), ...(Array.isArray(body.characters) ? body.characters : [])]
+    .filter((x) => typeof x === 'string' && /^[sc]-[a-f0-9]{20}$/.test(x)).slice(0, 500);
+  let moved = 0;
+  for (const id of ids) if (await storyStub(env, id).transferOwner(from, userId)) moved++;
+  return json({ moved });
+}
+
 // ---------- characters ----------
 const charStub = (env, id) => env.STORIES.get(env.STORIES.idFromName(id));
 const CHAR_ID = /^c-[a-f0-9]{20}$/;
@@ -261,7 +328,9 @@ async function ideas(req, env, userId) {
   const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : 'en';
   const kind = body.kind === 'character' ? 'character' : 'story';
   const genre = GENRES.includes(body.genre) ? body.genre : '';
-  return withMessage(req, env, userId, async (p, trace) => ({ ideas: await promptIdeas(env, { lang, kind, genre }, p.premium, trace) }));
+  const romance = romanceOf(body.romance);
+  const spicy = body.spicy === true && (await spicyAllowed(env, userId));
+  return withMessage(req, env, userId, async (p, trace) => ({ ideas: await promptIdeas(env, { lang, kind, genre, romance, spicy }, p.premium, trace) }));
 }
 
 async function draft(req, env, userId) {
@@ -272,7 +341,9 @@ async function draft(req, env, userId) {
     ? { title: String(body.story.title || '').slice(0, 120), scenes: body.story.scenes.slice(0, 10).map((x) => ({ text: String(x.text || '').slice(0, 600) })) }
     : null;
   if (!idea && !story) return fail(400, 'bad_input');
-  return withMessage(req, env, userId, async (p, trace) => ({ character: await draftCharacter(env, { idea, lang, story }, p.premium, trace) }));
+  const romance = romanceOf(body.romance);
+  const spicy = body.spicy === true && (await spicyAllowed(env, userId));
+  return withMessage(req, env, userId, async (p, trace) => ({ character: await draftCharacter(env, { idea, lang, story, romance, spicy }, p.premium, trace) }));
 }
 
 async function createCharacter(req, env, userId) {
@@ -282,6 +353,7 @@ async function createCharacter(req, env, userId) {
   const style = STYLES.includes(body.style) ? body.style : 'anime';
   const c = cleanCharacter(body);
   if (!body.name || (!c.personality && !c.tagline)) return fail(400, 'bad_input');
+  c.spicy = body.spicy === true && !body.seedId && (await spicyAllowed(env, userId));
 
   // Starting a chat with one of the app's sample characters makes a private copy without
   // a portrait (the app has its own art for those), so it costs nothing.
@@ -351,7 +423,9 @@ async function chat(req, env, userId, id) {
   const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : owned.c.lang;
   return withMessage(req, env, userId, async (p, trace) => {
     const state = await owned.store.getChat();
-    const reply = await replyAsCharacter(env, owned.c, { history: state.messages, message, persona: state.persona, memory: state.memory, lang }, p.premium, trace);
+    // A spicy character only stays spicy while the user is still allowed to see that.
+    const c = owned.c.spicy && !(await spicyAllowed(env, userId)) ? { ...owned.c, spicy: false } : owned.c;
+    const reply = await replyAsCharacter(env, c, { history: state.messages, message, persona: state.persona, memory: state.memory, lang }, p.premium, trace);
     const now = Date.now();
     state.messages.push({ role: 'user', text: message, at: now }, { role: 'character', text: reply, at: now + 1 });
     await owned.store.saveChat(state);
@@ -421,8 +495,21 @@ export default {
         return json({ reports: await userStub(env, '__reports__').listReports() });
       }
 
-      const userId = req.headers.get('X-User-Id') || '';
+      // Signed-in users send a Firebase ID token; guests send their install ID.
+      let userId = req.headers.get('X-User-Id') || '';
+      let account = null;
+      const authz = req.headers.get('Authorization') || '';
+      if (authz.startsWith('Bearer ')) {
+        account = await verifyFirebaseToken(env, authz.slice(7));
+        if (!account) return fail(401, 'bad_token');
+        userId = accountUserId(account.uid);
+      }
       if (!USER_ID.test(userId)) return fail(400, 'missing_user_id');
+
+      if (url.pathname === '/api/profile' && req.method === 'GET') return await getProfile(env, userId, account);
+      if (url.pathname === '/api/profile' && req.method === 'POST') return await saveProfile(req, env, userId);
+      if (parts[0] === 'api' && parts[1] === 'username' && parts.length === 3 && req.method === 'GET') return await usernameFree(env, userId, decodeURIComponent(parts[2]));
+      if (url.pathname === '/api/account/claim' && req.method === 'POST') return await claim(req, env, userId);
 
       if (url.pathname === '/api/me' && req.method === 'GET') {
         const p = await plan(env, userId, { fresh: url.searchParams.has('refresh') });

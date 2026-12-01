@@ -56,6 +56,28 @@ export class UserState extends DurableObject {
     await this.ctx.storage.put('premium', { value, at: Date.now() });
   }
 
+  // Account profile: name, username, birth year and preferences.
+  async getProfile() {
+    return (await this.ctx.storage.get('profile')) || null;
+  }
+
+  async setProfile(profile) {
+    await this.ctx.storage.put('profile', profile);
+  }
+
+  // Used by the single "__usernames__" instance: username -> user ID, so names stay unique.
+  async claimUsername(name, userId, previous) {
+    const owner = await this.ctx.storage.get(`name:${name}`);
+    if (owner && owner !== userId) return false;
+    await this.ctx.storage.put(`name:${name}`, userId);
+    if (previous && previous !== name && (await this.ctx.storage.get(`name:${previous}`)) === userId) await this.ctx.storage.delete(`name:${previous}`);
+    return true;
+  }
+
+  async usernameOwner(name) {
+    return (await this.ctx.storage.get(`name:${name}`)) || null;
+  }
+
   // Used by the single "__reports__" instance to keep a moderation queue.
   async addReport(report) {
     const list = (await this.ctx.storage.get('reports')) || [];
@@ -85,6 +107,15 @@ export class StoryStore extends DurableObject {
 
   // Characters reuse this storage (their IDs start with "c-"): the character is kept as the
   // "story", plus the chat history and the user's chat settings.
+  // Moving a guest's story or character into their new account.
+  async transferOwner(from, to) {
+    const item = await this.ctx.storage.get('story');
+    if (!item || item.owner !== from) return false;
+    item.owner = to;
+    await this.ctx.storage.put('story', item);
+    return true;
+  }
+
   async getChat() {
     return (await this.ctx.storage.get('chat')) || { messages: [], persona: '', memory: '' };
   }

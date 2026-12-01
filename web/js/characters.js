@@ -115,7 +115,7 @@ export const SEED_CHARACTERS = [
   },
 ];
 
-export const CATEGORIES = ['romance', 'family', 'fantasy', 'supernatural', 'horror', 'adventure', 'mystery', 'friendship', 'sliceoflife', 'comedy'];
+export const CATEGORIES = ['romance', 'family', 'fantasy', 'scifi', 'supernatural', 'horror', 'adventure', 'mystery', 'friendship', 'sliceoflife', 'comedy'];
 export const TRAITS = ['kind', 'protective', 'loyal', 'mysterious', 'playful', 'intelligent', 'introverted', 'affectionate', 'confident', 'rebellious', 'jealous', 'rival', 'aristocrat', 'dangerous'];
 
 // ---------- local index of the user's characters and chats ----------

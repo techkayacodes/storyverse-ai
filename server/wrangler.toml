@@ -63,5 +63,9 @@ TTS_MODEL = "@cf/deepgram/aura-2-en"
 TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
 TTS_PREMIUM_ONLY = "1"
 
+# Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
+# Leave empty until accounts are set up; the app then works with guest accounts only.
+FIREBASE_PROJECT_ID = ""
+
 # RevenueCat entitlement identifier that means "premium".
 PREMIUM_ENTITLEMENT = "premium"
