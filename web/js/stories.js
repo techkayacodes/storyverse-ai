@@ -81,4 +81,5 @@ const HANDWRITTEN = [
   },
 ];
 
-export const SAMPLE_STORIES = GENERATED.stories.length >= 10 ? GENERATED.stories : [...GENERATED.stories, ...HANDWRITTEN];
+// Real AI samples first; hand-written ones only for languages that don't have real ones yet.
+export const SAMPLE_STORIES = [...GENERATED.stories, ...HANDWRITTEN.filter((h) => !GENERATED.stories.some((g) => g.lang === h.lang))];

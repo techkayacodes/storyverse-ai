@@ -72,6 +72,13 @@ TTS_MODEL = "@cf/deepgram/aura-2-en"
 TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
 TTS_PREMIUM_ONLY = "1"
 
+# Human-sounding voices for drama lines and story narration (Gemini speech models, all languages).
+# Tried in order. Each line is made once and saved, so replays cost nothing.
+TTS_GEMINI_MODELS = "gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts"
+# Lines voiced per day across everyone, and per IP address. Past these the app uses the device voice.
+VOICE_DAILY_CAP = "1500"
+VOICE_PER_IP = "400"
+
 # Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
 # Leave empty until accounts are set up; the app then works with guest accounts only.
 FIREBASE_PROJECT_ID = "storyverse-c732e"

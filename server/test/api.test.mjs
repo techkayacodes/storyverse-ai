@@ -408,6 +408,21 @@ try {
     assert.equal((await call('/api/users/nobody_here', { user: free })).status, 404);
   });
 
+  await test('human voices: each drama line and story scene, made once then saved', async () => {
+    const d = (await (await call('/api/dramas', { user: premium, body: { prompt: 'twins swap lives', lang: 'ko', public: false } })).json()).drama;
+    assert.ok(d.cast.every((c) => c.voice), 'each cast member has a voice');
+    assert.notEqual(d.cast[0].voice, d.cast[1].voice, 'different voices');
+    const r1 = await call(`/api/tts/${d.id}/e1-s0-l0`, { user: free });
+    assert.equal(r1.status, 200);
+    assert.equal(r1.headers.get('content-type'), 'audio/wav');
+    const r2 = await call(`/api/tts/${d.id}/e1-s0-l0`, { user: free });
+    assert.equal(r2.status, 200, 'served from storage the second time');
+    assert.equal((await call(`/api/tts/${d.id}/e9-s0-l0`, { user: free })).status, 404);
+    assert.equal((await call(`/api/tts/${d.id}/../../x`, { user: free })).status, 404);
+    const s2 = (await (await call('/api/stories', { user: premium, body: { prompt: 'a kite', lang: 'en', scenes: 3, public: false } })).json()).story;
+    assert.equal((await call(`/api/tts/${s2.id}/s1`, { user: free })).status, 200);
+  });
+
   await test('rejects bad input', async () => {
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: '', lang: 'en' } })).status, 400);
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: 'x', lang: 'xx' } })).status, 400);

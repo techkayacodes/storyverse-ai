@@ -204,6 +204,8 @@ async function test(name, fn) {
       await go(ana, '#/drama/new');
       await shot(ana, 'drama-new');
       await noSideScroll(ana, 'drama form');
+      const ttsCalls = [];
+      ana.on('request', (r) => { if (r.url().includes('/api/tts/')) ttsCalls.push(r.url()); });
       await ana.fill('textarea[name=prompt]', 'a contract marriage between rival chefs');
       await ana.selectOption('select[name=lang]', 'ko');
       await ana.click('button[type=submit]');
@@ -213,7 +215,8 @@ async function test(name, fn) {
       assert.ok(await ana.locator('.intro-card .intro-person').count() >= 2, 'episode 1 introduces the cast');
       await shot(ana, 'drama-intro');
       await ana.click('[data-act=watch]');
-      await ana.waitForTimeout(300);
+      await ana.waitForTimeout(1500);
+      assert.ok(ttsCalls.some((u) => u.endsWith('/e1-s0-l0')), 'drama lines use the human voice service');
       assert.ok((await ana.textContent('.subs .line')).length > 0, 'subtitle shown');
       assert.equal(await ana.locator('.episodes li').count(), 6, 'six planned episodes');
       assert.equal(await ana.locator('.episodes li.locked').count(), 5);
