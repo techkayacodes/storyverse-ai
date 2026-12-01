@@ -28,7 +28,19 @@ const load = () => {
   return JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1));
 };
 const data = load();
-const save = () => writeFileSync(OUT, `// Made by scripts/make-samples.mjs. Don't edit by hand: change scripts/samples/plan.json instead.\nexport const GENERATED = ${JSON.stringify(data, null, 1)};\n`);
+// Splitting the work (the Samples workflow runs several of these at once):
+//   ONLY=stories|dramas|characters   just that kind
+//   PART=1/2                         every other item of that kind (part 1 of 2)
+//   OUT_PART=file.json               write only what this run made to that file, to be merged
+//                                    into samples-gen.js afterwards by scripts/merge-samples.mjs
+const ONLY = process.env.ONLY || '';
+const [partN, partOf] = (process.env.PART || '1/1').split('/').map(Number);
+const mineToDo = (i) => (i % partOf) === partN - 1;
+const fresh = { stories: [], dramas: [], characters: {} };
+const save = () => {
+  if (process.env.OUT_PART) { writeFileSync(process.env.OUT_PART, JSON.stringify(fresh)); return; }
+  writeFileSync(OUT, `// Made by scripts/make-samples.mjs. Don't edit by hand: change scripts/samples/plan.json instead.\nexport const GENERATED = ${JSON.stringify(data, null, 1)};\n`);
+};
 
 // A fresh guest ID every 30 items keeps each one well inside the daily limits.
 const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
@@ -64,7 +76,8 @@ const strip = ({ mine, owner, usage, creator, ...x }) => ({ ...x, author: 'Story
 
 // ---- stories ----
 const haveStory = new Set(data.stories.map((s) => s.key));
-for (const p of plan.stories) {
+for (const [i, p] of plan.stories.entries()) {
+  if ((ONLY && ONLY !== 'stories') || !mineToDo(i)) continue;
   if (outOfPictures || made >= MAX) break;
   if (haveStory.has(p.key)) continue;
   console.log(`story ${p.key}: ${p.prompt}`);
@@ -76,13 +89,15 @@ for (const p of plan.stories) {
   }
   if (!r) continue;
   data.stories.push({ key: p.key, ...strip(r.story) });
+  fresh.stories.push(data.stories.at(-1));
   save();
   console.log(`  saved: ${r.story.title}`);
 }
 
 // ---- dramas: episode 1 and 2 ----
 const haveDrama = new Set(data.dramas.map((d) => d.key));
-for (const p of plan.dramas) {
+for (const [i, p] of plan.dramas.entries()) {
+  if ((ONLY && ONLY !== 'dramas') || !mineToDo(i)) continue;
   if (outOfPictures || made >= MAX) break;
   if (haveDrama.has(p.key)) continue;
   console.log(`drama ${p.key}: ${p.prompt}`);
@@ -97,6 +112,7 @@ for (const p of plan.dramas) {
   made++;
   if (e2?.episode && e2.episode.scenes.every((s) => s.image)) d.episodes.push(e2.episode);
   data.dramas.push({ key: p.key, ...strip(d), episodesMade: d.episodes.length, episodesTotal: d.plan.length });
+  fresh.dramas.push(data.dramas.at(-1));
   save();
   console.log(`  saved: ${d.title} (${d.episodes.length} episodes)`);
 }
@@ -105,7 +121,8 @@ for (const p of plan.dramas) {
 const src = readFileSync(new URL('../web/js/characters.js', import.meta.url), 'utf8');
 const literal = src.slice(src.indexOf('[', src.indexOf('export const SEED_CHARACTERS')), src.indexOf('\n];', src.indexOf('export const SEED_CHARACTERS')) + 2);
 const seeds = Function(`return ${literal}`)();
-for (const c of seeds) {
+for (const [i, c] of seeds.entries()) {
+  if ((ONLY && ONLY !== 'characters') || !mineToDo(i)) continue;
   if (outOfPictures || made >= MAX) break;
   if (data.characters[c.seedId]) continue;
   console.log(`character ${c.seedId}: ${c.name}`);
@@ -118,6 +135,7 @@ for (const c of seeds) {
   }
   if (!r) continue;
   data.characters[c.seedId] = { image: r.character.image, face: r.character.face };
+  fresh.characters[c.seedId] = data.characters[c.seedId];
   save();
 }
 

@@ -1,13 +1,13 @@
 # Makes the app's sample stories, dramas and character portraits with the real AI, using the live
-# API, and commits them to web/js/samples-gen.js. Runs when the sample plan or the script changes,
-# or by hand. It picks up where it left off, so if the daily picture allowance runs out, run it again
-# the next day (Actions > Samples > Run workflow).
+# API, and commits them to web/js/samples-gen.js. Four jobs share the work (two halves of the
+# stories, the dramas, the character portraits), then one job merges their results and commits.
+# It picks up where it left off, so it can simply be run again (Actions > Samples > Run workflow).
 name: Samples
 
 on:
   push:
     branches: ['claude/**']
-    paths: ['scripts/samples/**', 'scripts/make-samples.mjs', '.github/workflows/samples.yml']
+    paths: ['scripts/samples/**', 'scripts/make-samples.mjs', 'scripts/merge-samples.mjs', '.github/workflows/samples.yml']
   workflow_dispatch:
 
 permissions:
@@ -18,21 +18,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  samples:
+  make:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: stories-1, only: stories, part: '1/2' }
+          - { name: stories-2, only: stories, part: '2/2' }
+          - { name: dramas, only: dramas, part: '1/1' }
+          - { name: characters, only: characters, part: '1/1' }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Make samples
+      - name: Make ${{ matrix.name }}
         env:
           API_BASE: https://storyverse-api.kayaswork.workers.dev
+          ONLY: ${{ matrix.only }}
+          PART: ${{ matrix.part }}
+          OUT_PART: part-${{ matrix.name }}.json
         run: node scripts/make-samples.mjs
-      - name: Save them
+      - uses: actions/upload-artifact@v4
         if: always()
+        with:
+          name: part-${{ matrix.name }}
+          path: part-${{ matrix.name }}.json
+          if-no-files-found: ignore
+
+  save:
+    needs: make
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          path: parts
+          pattern: part-*
+          merge-multiple: true
+      - name: Merge and commit
         run: |
+          node scripts/merge-samples.mjs parts/*.json
           git config user.name "storyverse-bot"
           git config user.email "storyverse-bot@users.noreply.github.com"
           git add web/js/samples-gen.js
