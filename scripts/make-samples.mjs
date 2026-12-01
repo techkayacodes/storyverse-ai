@@ -47,12 +47,16 @@ async function call(path, body) {
   return null;
 }
 
-// Pictures missing means the image allowance ran out for today: stop and keep what we have.
+// One item missing some pictures is usually that item (the image service refused a prompt): skip
+// it. Several items in a row with no pictures at all means the allowance ran out: stop.
 let outOfPictures = false;
+let emptyInARow = 0;
 function checkPictures(what, urls) {
   const have = urls.filter(Boolean).length;
   console.log(`  ${have}/${urls.length} pictures`);
-  if (have < urls.length) { outOfPictures = true; console.log(`Stopping: ${what} came back without all its pictures (daily picture allowance?).`); return false; }
+  emptyInARow = have === 0 ? emptyInARow + 1 : 0;
+  if (emptyInARow >= 3) { outOfPictures = true; console.log('Stopping: 3 items in a row came back with no pictures (picture allowance used up?).'); }
+  if (have < urls.length) { console.log(`  skipping ${what}: not all pictures were made`); return false; }
   return true;
 }
 
@@ -64,10 +68,13 @@ for (const p of plan.stories) {
   if (outOfPictures || made >= MAX) break;
   if (haveStory.has(p.key)) continue;
   console.log(`story ${p.key}: ${p.prompt}`);
-  const r = await call('/api/stories', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, scenes: 4, public: false });
-  made++;
-  if (!r?.story) continue;
-  if (!checkPictures(p.key, [...r.story.scenes.map((s) => s.image), ...(r.story.cast || []).map((c) => c.image)])) break;
+  let r = null;
+  for (let attempt = 1; attempt <= 2 && !outOfPictures; attempt++) {
+    const got = await call('/api/stories', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, scenes: 4, public: false });
+    made++;
+    if (got?.story && checkPictures(p.key, [...got.story.scenes.map((s) => s.image), ...(got.story.cast || []).map((c) => c.image)])) { r = got; break; }
+  }
+  if (!r) continue;
   data.stories.push({ key: p.key, ...strip(r.story) });
   save();
   console.log(`  saved: ${r.story.title}`);
@@ -79,11 +86,13 @@ for (const p of plan.dramas) {
   if (outOfPictures || made >= MAX) break;
   if (haveDrama.has(p.key)) continue;
   console.log(`drama ${p.key}: ${p.prompt}`);
-  const r = await call('/api/dramas', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, public: false });
-  made++;
-  if (!r?.drama) continue;
-  const d = r.drama;
-  if (!checkPictures(p.key, [...d.episodes[0].scenes.map((s) => s.image), ...d.cast.map((c) => c.image)])) break;
+  let d = null;
+  for (let attempt = 1; attempt <= 2 && !outOfPictures; attempt++) {
+    const got = await call('/api/dramas', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, public: false });
+    made++;
+    if (got?.drama && checkPictures(p.key, [...got.drama.episodes[0].scenes.map((s) => s.image), ...got.drama.cast.map((c) => c.image)])) { d = got.drama; break; }
+  }
+  if (!d) continue;
   const e2 = await call(`/api/dramas/${d.id}/next`, {});
   made++;
   if (e2?.episode && e2.episode.scenes.every((s) => s.image)) d.episodes.push(e2.episode);
@@ -101,10 +110,13 @@ for (const c of seeds) {
   if (data.characters[c.seedId]) continue;
   console.log(`character ${c.seedId}: ${c.name}`);
   const { seedId, ...fields } = c;
-  const r = await call('/api/characters', { ...fields, lang: c.lang, style: c.style });
-  made++;
-  if (!r?.character) continue;
-  if (!checkPictures(c.seedId, [r.character.image, r.character.face])) break;
+  let r = null;
+  for (let attempt = 1; attempt <= 2 && !outOfPictures; attempt++) {
+    const got = await call('/api/characters', { ...fields, lang: c.lang, style: c.style });
+    made++;
+    if (got?.character && checkPictures(c.seedId, [got.character.image, got.character.face])) { r = got; break; }
+  }
+  if (!r) continue;
   data.characters[c.seedId] = { image: r.character.image, face: r.character.face };
   save();
 }
