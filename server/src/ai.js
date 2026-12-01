@@ -251,7 +251,50 @@ export async function paint(env, { prompt, refs = [], width = 720, height = 1280
     try { return await (trace ? trace.step('image2', run) : run()); }
     catch (err) { console.warn('FLUX.2 failed, falling back:', err.message); }
   }
+  const viaGemini = await geminiPaint(env, { prompt, refs, width, height }, trace);
+  if (viaGemini) return viaGemini;
   return paintScene(env, { prompt }, premium, trace);
+}
+
+// Backup artist: Gemini's image model ("Nano Banana"), used when FLUX.2 fails or refuses a prompt.
+// It needs billing on the Gemini project; with a free key Google says no, and it's skipped for
+// 10 minutes so it doesn't slow every picture down.
+let geminiImageOffUntil = 0;
+async function geminiPaint(env, { prompt, refs = [], width, height }, trace) {
+  const models = String(env.GEMINI_IMAGE_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
+  const key = env.GEMINI_PREMIUM_API_KEY || env.GEMINI_API_KEY;
+  if (!models.length || !key || Date.now() < geminiImageOffUntil) return null;
+  const ratio = width === height ? '1:1' : width < height ? (height / width > 1.6 ? '9:16' : '3:4') : '16:9';
+  const parts = [
+    ...refs.filter((r) => r?.data?.length).slice(0, 4).map((r) => ({ inlineData: { mimeType: r.type || 'image/jpeg', data: bytesToBase64(r.data) } })),
+    { text: prompt },
+  ];
+  const run = async () => {
+    let last;
+    for (const model of models) {
+      const res = await fetchWithTimeout(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: ratio } } }),
+      }, 60000);
+      if (res.status === 429 || res.status === 403) { geminiImageOffUntil = Date.now() + 10 * 60 * 1000; throw new Error(`Gemini image ${res.status}`); }
+      if (!res.ok) { last = new Error(`${model} ${res.status}`); continue; }
+      const data = await res.json();
+      const img = data.candidates?.[0]?.content?.parts?.find((p) => p.inlineData?.data);
+      if (!img) { last = new Error(`${model}: no image (${data.candidates?.[0]?.finishReason || 'unknown'})`); continue; }
+      const bytes = base64ToBytes(img.inlineData.data);
+      return { type: imageType(bytes), data: bytes };
+    }
+    throw last || new Error('no Gemini image model');
+  };
+  try { return await (trace ? trace.step('image_gemini', run) : run()); }
+  catch (err) { console.warn('Gemini image failed:', err.message); return null; }
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
 }
 
 // Reference prompt text: "image 0 is Mina, image 1 is Joon".

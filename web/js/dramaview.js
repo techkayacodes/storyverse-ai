@@ -8,7 +8,7 @@ import { fitCanvas, getImage } from './scene.js';
 import { esc, ICON, STYLES, findStory, loadMine, saveMine, animate, onCleanup, sceneFor } from './ui.js';
 import { speak, stopSpeaking } from './platform.js';
 import { api, hasBackend, updateUsage } from './account.js';
-import { fetchDrama, remember, withPreview, likeOnServer, isLikedOnServer, deleteItem, reportItem, forget, ITEM_ID, blockCreator } from './community.js';
+import { fetchDrama, remember, withPreview, likeOnServer, isLikedOnServer, deleteItem, reportItem, forget, ITEM_ID, blockCreator, fetchVoice, serverVoices } from './community.js';
 import { romanceFields, romanceValues } from './social.js';
 import { promptIdeas } from './characters.js';
 
@@ -20,7 +20,7 @@ function voiceFor(d, who) {
   const i = d.cast.findIndex((c) => c.name === who);
   if (i < 0) return { pitch: 1, rate: 0.95, voice: 0 };
   const g = d.cast[i].gender;
-  return { pitch: g === 'male' ? 0.8 - i * 0.04 : g === 'female' ? 1.2 + i * 0.05 : 1.05, rate: 1 + ((i % 2) ? 0.06 : -0.03), voice: i + 1 };
+  return { pitch: g === 'male' ? 0.96 : g === 'female' ? 1.04 : 1, rate: 1, voice: d.cast.slice(0, i).filter((c) => c.gender === g).length, gender: g };
 }
 
 function saveIfMine(d) {
@@ -134,7 +134,8 @@ export function dramaView(view, ctx, id, params) {
       episode = d.episodes[n - 1];
       painters = episode.scenes.map((_, i) => sceneFor({ id: `${d.id}:e${n}`, genre: d.genre, style: d.style, scenes: episode.scenes }, i));
       episode.scenes.forEach((s) => { if (s.image) getImage(s.image); });
-      steps = episode.scenes.flatMap((s, si) => s.lines.map((line) => ({ si, line })));
+      steps = episode.scenes.flatMap((s, si) => s.lines.map((line, li) => ({ si, line, key: `e${n}-s${si}-l${li}` })));
+      prefetchVoices(steps.map((x) => x.key));
       segs.innerHTML = steps.map(() => '<span><i></i></span>').join('');
       view.querySelector('.ep-tag').textContent = `${t('drama.ep', { n: formatNumber(n) })} · ${episode.title}`;
       endCard.hidden = true;
@@ -147,7 +148,7 @@ export function dramaView(view, ctx, id, params) {
     function showIntro(n) {
       playing = false;
       token++;
-      stopSpeaking();
+      stopVoice();
       step = 0;
       sync();
       const plan = d.plan?.[n - 1] || {};
@@ -183,28 +184,51 @@ export function dramaView(view, ctx, id, params) {
     }
 
     // Each line stays up for its reading time, or until its voice finishes, whichever is longer.
+    // Voices: the server's human-sounding voice for each line when available (fetched a few lines
+    // ahead), otherwise the device's best voice.
+    let lineAudio = null;
+    const stopVoice = () => { if (lineAudio) { lineAudio.pause(); lineAudio = null; } stopSpeaking(); };
+    function prefetchVoices(keys) {
+      if (!serverVoices(d.id)) return;
+      // One at a time, in order, so the next lines are usually ready before they're needed.
+      (async () => { for (const k of keys) { if (!serverVoices(d.id)) return; await fetchVoice(d.id, k); } })();
+    }
+
     function go(k) {
       if (k >= steps.length) { finish(); return; }
       step = Math.max(0, k);
       endCard.hidden = true;
       stepStart = performance.now() / 1000;
-      const line = steps[step].line;
+      const { line, key } = steps[step];
       stepLen = Math.min(9, 1.6 + line.text.length * 0.055);
       const my = ++token;
       sync();
-      stopSpeaking();
+      stopVoice();
       if (!playing) return;
+      // Without a voice, each line stays up for its reading time; with one, until it's spoken.
       let spoken = !voiceOn;
       let timed = false;
       const advance = () => { if (my === token && playing && spoken && timed) go(step + 1); };
-      setTimeout(() => { timed = true; advance(); }, stepLen * 1000);
-      if (voiceOn) speak(line.text, lang.speech, voiceFor(d, line.who)).then(() => { spoken = true; setTimeout(advance, 350); });
+      const done = () => { spoken = true; setTimeout(advance, 380); };
+      setTimeout(() => { timed = true; advance(); }, (voiceOn ? 1.2 : stepLen) * 1000);
+      if (!voiceOn) return;
+      const deviceVoice = () => { if (my === token) speak(line.text, lang.speech, voiceFor(d, line.who)).then(done); };
+      if (!serverVoices(d.id)) { deviceVoice(); return; }
+      Promise.race([fetchVoice(d.id, key), new Promise((r) => setTimeout(() => r(null), 8000))]).then((url) => {
+        if (my !== token) return;
+        if (!url) { deviceVoice(); return; }
+        lineAudio = new Audio(url);
+        lineAudio.onloadedmetadata = () => { if (Number.isFinite(lineAudio?.duration)) stepLen = lineAudio.duration + 0.4; };
+        lineAudio.onended = done;
+        lineAudio.onerror = deviceVoice;
+        lineAudio.play().catch(deviceVoice);
+      });
     }
 
     function finish() {
       playing = false;
       token++;
-      stopSpeaking();
+      stopVoice();
       sync();
       const next = d.episodes[ep];
       endCard.hidden = false;
@@ -237,7 +261,7 @@ export function dramaView(view, ctx, id, params) {
       }
     }
 
-    onCleanup(() => { token++; stopSpeaking(); });
+    onCleanup(() => { token++; stopVoice(); });
     onCleanup(animate((now) => {
       if (!steps.length) return;
       const el = playing ? now - stepStart : 0;
@@ -251,14 +275,14 @@ export function dramaView(view, ctx, id, params) {
       if (!introCard.hidden) { introCard.querySelector('[data-act=watch]').click(); return; }
       if (!endCard.hidden) { playing = true; go(0); return; }
       playing = !playing;
-      if (playing) go(step); else { token++; stopSpeaking(); sync(); }
+      if (playing) go(step); else { token++; stopVoice(); sync(); }
     });
     view.querySelector('.prev').addEventListener('click', () => go(step - 1));
     view.querySelector('.next').addEventListener('click', () => go(step + 1));
     view.querySelector('[data-act=voice]').addEventListener('click', (e) => {
       voiceOn = !voiceOn;
       e.currentTarget.setAttribute('aria-pressed', voiceOn);
-      if (!voiceOn) stopSpeaking();
+      if (!voiceOn) stopVoice();
       go(step);
     });
     view.querySelector('[data-act=translate]')?.addEventListener('click', (e) => {

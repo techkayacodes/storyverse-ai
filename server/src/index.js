@@ -26,6 +26,7 @@
 //   POST /api/dramas                  start an AI drama: cast, episode plan and episode 1
 //   GET  /api/dramas/:id              a drama with all its episodes so far
 //   POST /api/dramas/:id/next         make the next episode (owner)
+//   GET  /api/tts/:id/:line           a line spoken in a human-sounding voice (drama "e1-s0-l2", story "s0")
 //   POST /api/items/:id/like          like or unlike a story or drama ({ on: true|false })
 //   POST /api/items/:id/report        flag a story or drama for review
 //   POST /api/items/:id/delete        delete your own story, drama or character
@@ -44,6 +45,7 @@ import { generate } from './ai.js';
 import { verifyFirebaseToken, accountUserId, USERNAME, ROMANCE, cleanPrefs, isAdult } from './auth.js';
 import { CATEGORIES } from './characters.js';
 import { writeDrama, writeEpisode, paintDramaScene, DRAMA_GENRES } from './drama.js';
+import { speakLine, castVoices, NARRATOR_VOICE } from './voice.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -362,6 +364,58 @@ async function deleteItem(env, userId, id) {
   return json({ ok: true });
 }
 
+// ---------- voices ----------
+// Each line is spoken once, the first time anyone plays it, then saved with the story or drama.
+// A daily cap keeps the voice service inside its quota; past it the app uses the device's voice.
+async function tts(req, env, userId, id, key) {
+  if (!ITEM_ID.test(id) || !/^(e\d{1,2}-s\d{1,2}-l\d{1,2}|s\d{1,2})$/.test(key)) return fail(404, 'not_found');
+  const store = storyStub(env, id);
+  const file = `voice-${key}.wav`;
+  const audioHeaders = { 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS };
+  const saved = await store.getMedia(file);
+  if (saved) return new Response(saved.data, { headers: audioHeaders });
+
+  const item = await store.getStory();
+  if (!item) return fail(404, 'not_found');
+  if (item.spicy && item.owner !== userId && !(await spicyAllowed(env, userId))) return fail(403, 'spicy_only');
+  let text = '';
+  let voice = NARRATOR_VOICE;
+  let direction = 'Narrate warmly and naturally, like an audiobook narrator';
+  if (key.startsWith('e')) {
+    const [, e, sc, l] = key.match(/^e(\d+)-s(\d+)-l(\d+)$/).map(Number);
+    const line = item.episodes?.[e - 1]?.scenes?.[sc]?.lines?.[l];
+    if (!line) return fail(404, 'not_found');
+    text = line.text;
+    const i = (item.cast || []).findIndex((c) => c.name === line.who);
+    if (i >= 0) {
+      voice = item.cast[i].voice || castVoices(item.cast, item.id)[i];
+      direction = `Say this as ${line.who}${item.cast[i].role ? ` (${item.cast[i].role})` : ''}, like a real actor in a TV drama: natural, expressive and conversational, never robotic`;
+    } else {
+      direction = 'Narrate this line of a TV drama in a warm, cinematic voice';
+    }
+  } else {
+    text = item.scenes?.[Number(key.slice(1))]?.text || '';
+    if (!text) return fail(404, 'not_found');
+  }
+
+  const day = today();
+  const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+  const g = await userStub(env, '__voice__').consume(day, num(env.VOICE_DAILY_CAP, 1500), 'voice');
+  if (!g.ok) return fail(429, 'voice_limit');
+  const ipR = await userStub(env, `ip:${ip}`).consume(day, num(env.VOICE_PER_IP, 400), 'voice');
+  if (!ipR.ok) { await userStub(env, '__voice__').refund(day, 'voice'); return fail(429, 'voice_limit'); }
+  try {
+    const audio = await speakLine(env, { text: text.slice(0, 600), voice, direction });
+    await store.putMedia(file, audio.type, audio.data);
+    return new Response(audio.data, { headers: audioHeaders });
+  } catch (err) {
+    console.warn('voice failed', err.message);
+    await userStub(env, '__voice__').refund(day, 'voice');
+    await userStub(env, `ip:${ip}`).refund(day, 'voice');
+    return fail(503, 'busy');
+  }
+}
+
 // ---------- AI dramas ----------
 const DRAMA_ID = /^d-[a-f0-9]{20}$/;
 
@@ -414,7 +468,8 @@ async function createDrama(req, env, userId) {
     const origin = new URL(req.url).origin;
     const cast = await paintCast(env, origin, id, written.cast, style, p.premium, media, trace);
     drama.episodes.push(await addEpisodeMedia(env, origin, { ...drama, cast }, 1, written.episode, p.premium, media, trace));
-    drama.cast = publicCast(cast);
+    const voices = castVoices(cast, id);
+    drama.cast = publicCast(cast).map((c, i) => ({ ...c, voice: voices[i] }));
     await storyStub(env, id).save(drama, media);
     await userStub(env, `u:${userId}`).addOwned(id);
     if (drama.public) await feed(env).feedAdd(dramaSummary(drama));
@@ -886,6 +941,7 @@ export default {
       if (parts[0] === 'api' && parts[1] === 'dramas' && parts.length === 3 && req.method === 'GET') return await getDrama(env, userId, parts[2]);
       if (parts[0] === 'api' && parts[1] === 'dramas' && parts[3] === 'next' && parts.length === 4 && req.method === 'POST') return await nextEpisode(req, env, userId, parts[2]);
       if (parts[0] === 'api' && parts[1] === 'stories' && parts.length === 3 && req.method === 'GET') return await getStory(env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'tts' && parts.length === 4 && req.method === 'GET') return await tts(req, env, userId, parts[2], parts[3]);
       if (parts[0] === 'api' && parts[1] === 'items' && parts.length === 4 && req.method === 'POST') {
         if (parts[3] === 'like') return await like(req, env, userId, parts[2]);
         if (parts[3] === 'report') return await report(req, env, userId, parts[2]);

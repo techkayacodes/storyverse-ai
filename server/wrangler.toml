@@ -62,6 +62,9 @@ FALLBACK_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # Workers AI,
 # scene. FLUX.1 schnell is the fallback if it fails. Clear REF_IMAGE_MODEL to use schnell only.
 REF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
 PREMIUM_REF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
+# Backup artist when FLUX.2 fails or refuses a prompt: Gemini's image models (needs billing on
+# the Gemini project; skipped automatically if the key can't use them). Empty = off.
+GEMINI_IMAGE_MODELS = "gemini-3.1-flash-image,gemini-3.1-flash-image-preview,gemini-2.5-flash-image"
 IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 FREE_IMAGE_STEPS = "4"
 PREMIUM_IMAGE_STEPS = "8"
@@ -71,6 +74,13 @@ PREMIUM_IMAGE_STEPS = "8"
 TTS_MODEL = "@cf/deepgram/aura-2-en"
 TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
 TTS_PREMIUM_ONLY = "1"
+
+# Human-sounding voices for drama lines and story narration (Gemini speech models, all languages).
+# Tried in order. Each line is made once and saved, so replays cost nothing.
+TTS_GEMINI_MODELS = "gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts"
+# Lines voiced per day across everyone, and per IP address. Past these the app uses the device voice.
+VOICE_DAILY_CAP = "1500"
+VOICE_PER_IP = "400"
 
 # Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
 # Leave empty until accounts are set up; the app then works with guest accounts only.

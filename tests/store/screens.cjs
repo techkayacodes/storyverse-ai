@@ -7,6 +7,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
+const GEN = (() => { const src = fs.readFileSync(path.join(ROOT, 'web/js/samples-gen.js'), 'utf8'); return JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1)); })();
+const byKey = (list, key, fallback) => list.find((x) => x.key === key)?.id || fallback;
 const OUT = path.join(ROOT, 'docs/launch');
 const PORT = 8767;
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png' };
@@ -27,12 +29,12 @@ const SIZES = {
 
 const SHOTS = [
   ['1-discover', '#/', async (p) => {}],
-  ['2-drama', '#/drama/drama-tidewater', async (p) => { await p.click('[data-act=voice]'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
+  ['2-drama', `#/drama/${byKey(GEN.dramas, 'd-en', 'drama-tidewater')}`, async (p) => { await p.click('[data-act=watch]'); await p.click('[data-act=voice]'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
   ['3-foryou', '#/foryou', async (p) => {}],
-  ['4-story', '#/story/tsuki', async (p) => { await p.click('[data-act=translate]'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
+  ['4-story', `#/story/${byKey(GEN.stories, 'ja-1', 'tsuki')}`, async (p) => { await p.click('[data-act=translate]'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
   ['5-create-drama', '#/drama/new', async (p) => { await p.fill('textarea[name=prompt]', 'A bodyguard falls for the heiress he was hired to spy on'); }],
   ['6-characters', '#/explore?f=characters', async (p) => {}],
-  ['7-mystery-drama', '#/drama/drama-cartas', async (p) => { await p.click('[data-act=voice]'); await p.click('[data-act=translate]'); await p.click('.tap.next'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
+  ['7-mystery-drama', `#/drama/${byKey(GEN.dramas, 'd-ko', 'drama-cartas')}`, async (p) => { await p.click('[data-act=watch]'); await p.click('[data-act=voice]'); await p.click('[data-act=translate]'); await p.click('.tap.next'); await p.click('.tap.next'); await p.click('[data-act=play]'); }],
 ];
 
 (async () => {

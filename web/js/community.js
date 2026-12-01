@@ -1,6 +1,8 @@
 // The community feed: stories and dramas other people made public, from the server.
 // Kept on the device too, so the app opens instantly and works offline with what it saw last.
-import { api, hasBackend } from './account.js';
+import { api, hasBackend, installId } from './account.js';
+import { CONFIG } from './config.js';
+import { currentUser, idToken } from './auth.js';
 import { visibleLanguages } from './prefs.js';
 
 const KEY = 'storyverse.community';
@@ -74,3 +76,30 @@ export const fetchStory = async (id) => (await api(`/api/stories/${encodeURIComp
 export const fetchDrama = async (id) => (await api(`/api/dramas/${encodeURIComponent(id)}`)).drama;
 export const deleteItem = (id) => api(`/api/items/${encodeURIComponent(id)}/delete`, { method: 'POST', body: {} });
 export const reportItem = (id, reason = 'inappropriate') => api(`/api/items/${encodeURIComponent(id)}/report`, { method: 'POST', body: { reason } });
+
+// ---------- human voices ----------
+// A line spoken by the server's voice model, as a playable URL, or null (then the app uses the
+// device's voice). Each line is fetched once per session. If the server says its daily voice
+// quota is used up, stop asking for a while.
+const voices = new Map();
+let voicePauseUntil = 0;
+export const serverVoices = (id) => hasBackend() && ITEM_ID.test(id) && Date.now() > voicePauseUntil;
+export function fetchVoice(id, key) {
+  const k = `${id}/${key}`;
+  if (voices.has(k)) return voices.get(k);
+  const p = (async () => {
+    if (!serverVoices(id)) return null;
+    try {
+      const token = currentUser() ? await idToken() : null;
+      const res = await fetch(`${CONFIG.apiBase.replace(/\/$/, '')}/api/tts/${id}/${key}`, {
+        headers: { 'X-User-Id': installId(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      });
+      if (res.status === 429 || res.status === 503) { voicePauseUntil = Date.now() + 10 * 60 * 1000; return null; }
+      if (!res.ok) return null;
+      return URL.createObjectURL(await res.blob());
+    } catch { return null; }
+  })();
+  voices.set(k, p);
+  p.then((url) => { if (!url) voices.delete(k); });
+  return p;
+}

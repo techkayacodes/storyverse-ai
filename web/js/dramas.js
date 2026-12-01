@@ -55,4 +55,4 @@ const HANDWRITTEN = [
   }),
 ];
 
-export const SAMPLE_DRAMAS = [...GENERATED.dramas.map(drama), ...(GENERATED.dramas.length >= 4 ? [] : HANDWRITTEN)];
+export const SAMPLE_DRAMAS = [...GENERATED.dramas.map(drama), ...HANDWRITTEN.filter((h) => !GENERATED.dramas.some((g) => g.lang === h.lang))];

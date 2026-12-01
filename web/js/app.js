@@ -2,7 +2,7 @@ import { LANGUAGES, getLanguage, currentLanguage, detectLanguage, setLanguage, t
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
 import { esc, ICON, GENRES, STYLES, loadMine, saveMine, allStories, findStory, animate, onCleanup, onRedraw, redrawAll, resetView, sceneFor, hrefFor } from './ui.js';
-import { refreshCommunity, fetchStory, remember, deleteItem, forget, likeOnServer, isLikedOnServer, ITEM_ID, blockCreator } from './community.js';
+import { refreshCommunity, fetchStory, remember, deleteItem, forget, likeOnServer, isLikedOnServer, ITEM_ID, blockCreator, fetchVoice, serverVoices } from './community.js';
 import { dramaView, newDramaView } from './dramaview.js';
 import { editProfileView, publicProfileView } from './profile.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
@@ -530,16 +530,22 @@ function storyView(id) {
   let audio = null;
   function stopAudio() { if (audio) { audio.pause(); audio = null; } stopSpeaking(); }
   onCleanup(stopAudio);
-  function speak() {
+  // Narration: a saved recording, else the server's human-sounding narrator, else the device voice.
+  let speakToken = 0;
+  async function speak() {
     if (!narrate) return;
     stopAudio();
+    const my = ++speakToken;
     const scene = story.scenes[index];
-    if (scene.audio) {
-      audio = new Audio(scene.audio);
-      audio.play().catch(() => speakText(scene.text, lang.speech));
-    } else {
-      speakText(scene.text, lang.speech);
-    }
+    const device = () => { if (my === speakToken) speakText(scene.text, lang.speech); };
+    let url = scene.audio || null;
+    if (!url && serverVoices(story.id)) url = await Promise.race([fetchVoice(story.id, `s${index}`), new Promise((r) => setTimeout(() => r(null), 8000))]);
+    if (my !== speakToken || !narrate) return;
+    if (!url) { device(); return; }
+    audio = new Audio(url);
+    audio.play().catch(device);
+    // Get the next scene's voice ready.
+    if (serverVoices(story.id) && index + 1 < story.scenes.length) fetchVoice(story.id, `s${index + 1}`);
   }
 
   function go(i) {
