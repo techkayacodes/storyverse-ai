@@ -3,6 +3,7 @@
 // Sample characters are original and fictional. Starting a chat with one makes a private copy
 // on the server (free), so each person has their own conversation.
 import { api, hasBackend } from './account.js';
+import { GENERATED } from './samples-gen.js';
 
 export const SEED_CHARACTERS = [
   {
@@ -141,6 +142,8 @@ export const SEED_CHARACTERS = [
     greeting: '*He appears at your shoulder as the music slows, close enough that you feel the warmth of him before you see the mask.*\n\n"You have been avoiding me all evening. I find that… irresistible."\n\n*He offers his hand, palm up.* "One dance. If you still want to leave afterwards, I will walk you to the door myself."',
   },
 ];
+// Real AI portraits for the sample characters (made by scripts/make-samples.mjs), when available.
+SEED_CHARACTERS.forEach((c) => Object.assign(c, GENERATED.characters[c.seedId] || {}));
 
 export const CATEGORIES = ['romance', 'family', 'fantasy', 'scifi', 'supernatural', 'horror', 'adventure', 'mystery', 'friendship', 'sliceoflife', 'comedy'];
 export const TRAITS = ['kind', 'protective', 'loyal', 'mysterious', 'playful', 'intelligent', 'introverted', 'affectionate', 'confident', 'rebellious', 'jealous', 'rival', 'aristocrat', 'dangerous'];

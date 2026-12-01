@@ -1,14 +1,16 @@
 // Sample AI dramas shown before the community has made any, so the feature is never empty.
-// They're original. Episodes use the app's procedural art (no pictures to download).
+// The ones made with the real AI (scripts/make-samples.mjs) come first; the two hand-written ones
+// below use the app's own art and are only shown until there are enough real ones.
+import { GENERATED } from './samples-gen.js';
 
 function drama(d) {
   return { kind: 'drama', likes: 0, episodesTotal: d.plan.length, episodesMade: d.episodes.length, ...d,
-    scenes: d.episodes[0].scenes.map((s) => ({ text: s.lines.map((l) => l.text).join(' ') })) };
+    scenes: d.episodes[0].scenes.map((s) => ({ text: s.lines.map((l) => l.text).join(' '), image: s.image })) };
 }
 
-export const SAMPLE_DRAMAS = [
+const HANDWRITTEN = [
   drama({
-    id: 'drama-tidewater', lang: 'en', genre: 'romance', style: 'cinematic', romance: 'mf', author: 'Storyverse', likes: 4120,
+    id: 'drama-tidewater', lang: 'en', genre: 'romance', style: 'cinematic', romance: 'mf', author: 'Storyverse',
     title: 'The Heir Who Worked the Night Shift', titleEn: 'The Heir Who Worked the Night Shift',
     logline: 'A hotel night clerk discovers the quiet new porter is the owner\'s missing son, hiding from the family that wants him to marry for money.',
     cast: [
@@ -33,7 +35,7 @@ export const SAMPLE_DRAMAS = [
     ],
   }),
   drama({
-    id: 'drama-cartas', lang: 'es', genre: 'mystery', style: 'cinematic', romance: 'any', author: 'Storyverse', likes: 2875,
+    id: 'drama-cartas', lang: 'es', genre: 'mystery', style: 'cinematic', romance: 'any', author: 'Storyverse',
     title: 'Cartas desde el Faro', titleEn: 'Letters from the Lighthouse',
     logline: 'Una cartera de pueblo empieza a recibir cartas fechadas dentro de veinte años, escritas con su propia letra.',
     loglineEn: 'A village postwoman starts receiving letters dated twenty years in the future, written in her own handwriting.',
@@ -52,3 +54,5 @@ export const SAMPLE_DRAMAS = [
     ],
   }),
 ];
+
+export const SAMPLE_DRAMAS = [...GENERATED.dramas.map(drama), ...(GENERATED.dramas.length >= 4 ? [] : HANDWRITTEN)];

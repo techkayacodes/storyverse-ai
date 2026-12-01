@@ -58,6 +58,10 @@ FREE_TEXT_MODEL = "gemini-3.5-flash-lite"
 PREMIUM_TEXT_MODEL = "gemini-3.5-flash"
 OPENAI_PREMIUM_MODEL = ""                 # e.g. a current OpenAI model name; used only if OPENAI_API_KEY is set
 FALLBACK_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # Workers AI, used if Gemini is unavailable
+# Pictures: FLUX.2 [klein] draws each character from a portrait, so faces stay the same in every
+# scene. FLUX.1 schnell is the fallback if it fails. Clear REF_IMAGE_MODEL to use schnell only.
+REF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+PREMIUM_REF_IMAGE_MODEL = "@cf/black-forest-labs/flux-2-klein-9b"
 IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
 FREE_IMAGE_STEPS = "4"
 PREMIUM_IMAGE_STEPS = "8"

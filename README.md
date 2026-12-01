@@ -47,11 +47,20 @@ Your stories are saved on your computer under **My stories**.
 ## AI Dramas
 
 Tap **＋** then **Drama** and describe a premise, like *"a bodyguard falls for the heiress he was hired to spy on"*. In about a minute you get:
-- a cast of 2 to 4 characters who look the same in every picture
+- a cast of 2 to 4 characters, each with a portrait, who look the same in every scene
 - a plan for 6 episodes (10 with Premium)
 - episode 1, with a picture per scene, subtitles that show who's speaking, and a different voice for each character
 
 Watch it, then tap **Make episode 2** whenever you want to know what happens next. Each episode counts as one story in your daily allowance.
+
+## Your profile
+
+With an account, tap **Me → Edit profile** to add:
+- a **profile picture**: upload a photo, or describe one and let the AI create it
+- a short **bio** and a **link in bio**
+- your **TikTok**, **Instagram** and **X** handles
+
+Everyone can see your public page, with your stories and dramas. Tap **Share** on your profile to send the link.
 
 ## Sharing with the community
 

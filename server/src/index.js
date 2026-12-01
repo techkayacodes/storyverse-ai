@@ -16,6 +16,8 @@
 //   POST /api/characters/:id/restart  clear the chat
 //   GET  /api/profile                 your account profile (signed-in users)
 //   POST /api/profile                 save name, username, birth year and preferences
+//   POST /api/profile/avatar          profile picture: { image: base64 } upload, or { describe, style } to make one
+//   GET  /api/users/:username         someone's public profile and public stories and dramas
 //   GET  /api/username/:name          is this username free?
 //   POST /api/account/claim           move a guest's stories and characters into the account
 //   POST /api/account/delete          delete the account's profile and free its username
@@ -34,7 +36,7 @@
 // The app sends its install ID in the X-User-Id header. RevenueCat uses the same ID,
 // so a subscription bought on any platform unlocks premium here.
 
-import { writeStory, writeNextScene, paintScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace } from './ai.js';
+import { writeStory, writeNextScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace, paint, paintHeadshot, refNote, extFor, imageType, STYLE_PROMPTS } from './ai.js';
 import { isPremium } from './billing.js';
 import { verifyGoogleCallback } from './ads.js';
 import { draftCharacter, cleanCharacter, replyAsCharacter, paintCharacter, paintChatScene, promptIdeas, chatSystem } from './characters.js';
@@ -142,15 +144,47 @@ async function takeAllowance(env, req, p, day, taken, kind = 'used') {
 }
 const refundAll = (taken, day) => Promise.all(taken.map(([stub, kind]) => stub.refund(day, kind)));
 
+// ---------- pictures of the same people in every scene ----------
+// A portrait per cast member (in parallel). Each keeps its picture bytes in `ref` for the scenes;
+// `publicCast` drops those before saving.
+async function paintCast(env, origin, id, cast, style, premium, media, trace) {
+  return Promise.all((cast || []).map(async (c, i) => {
+    const pic = await paintHeadshot(env, { name: c.name, look: c.look, style }, premium, trace);
+    if (!pic) return { ...c };
+    const name = `cast-${i}.${extFor(pic.type)}`;
+    media.push({ name, ...pic });
+    return { ...c, image: `${origin}/media/${id}/${name}`, ref: pic };
+  }));
+}
+const publicCast = (cast) => (cast || []).map(({ ref, ...c }) => c);
+
+// Load saved portraits back as references (for later scenes and episodes).
+async function loadCastRefs(store, cast) {
+  return Promise.all((cast || []).map(async (c) => {
+    const file = c.image ? c.image.split('/').pop() : null;
+    const item = file ? await store.getMedia(file) : null;
+    return item ? { ...c, ref: { type: item.type, data: new Uint8Array(item.data) } } : { ...c };
+  }));
+}
+
+// The prompt and reference portraits for a scene: only the cast members who appear in it.
+function scenePicture(cast, text, describe) {
+  const inScene = (cast || []).filter((c) => c.ref && text.includes(c.name)).slice(0, 4);
+  return { prompt: `${refNote(inScene.map((c) => c.name))}${describe}`, refs: inScene.map((c) => c.ref) };
+}
+
 async function addMedia(env, origin, storyId, index, scene, meta, premium, media, trace) {
+  const looks = (meta.cast || []).filter((c) => scene.visual.includes(c.name)).map((c) => `${c.name}: ${c.look}`).join('; ');
+  const pic = scenePicture(meta.cast, scene.visual,
+    `${scene.visual}. ${looks ? `Characters: ${looks}. ` : ''}${meta.genre} mood. ${STYLE_PROMPTS[meta.style] || ''}. Vertical composition. Characters fully clothed. No text, no letters, no watermark.`);
   const [image, audio] = await Promise.all([
-    paintScene(env, { visual: scene.visual, style: meta.style, genre: meta.genre }, premium, trace),
+    paint(env, pic, premium, trace),
     narrateScene(env, { text: scene.text, lang: meta.lang }, premium, trace),
   ]);
   const out = { text: scene.text };
   if (scene.en && meta.lang !== 'en') out.en = scene.en;
   if (image) {
-    const name = `scene-${index}.${image.type === 'image/png' ? 'png' : 'jpg'}`;
+    const name = `scene-${index}.${extFor(image.type)}`;
     media.push({ name, ...image });
     out.image = `${origin}/media/${storyId}/${name}`;
   }
@@ -185,13 +219,14 @@ async function createStory(req, env, userId) {
     const written = await writeStory(env, { prompt, lang, genre, scenes: sceneCount, romance, spicy }, p.premium, trace);
     const id = 's-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
     const origin = new URL(req.url).origin;
-    const meta = { lang, genre, style };
     const media = [];
+    const cast = await paintCast(env, origin, id, written.cast, style, p.premium, media, trace);
+    const meta = { lang, genre, style, cast };
     const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media, trace)));
     const story = {
       id, lang, genre, style, prompt, romance, spicy, owner: userId, author: await authorOf(env, userId), creator: await creatorTag(userId), likes: 0, createdAt: Date.now(),
       title: written.title, titleEn: written.titleEn && written.titleEn !== written.title ? written.titleEn : undefined,
-      scenes, visuals: written.scenes.map((s) => s.visual), public: body.public !== false,
+      scenes, visuals: written.scenes.map((s) => s.visual), public: body.public !== false, cast: publicCast(cast),
     };
     await storyStub(env, id).save(story, media);
     await userStub(env, `u:${userId}`).addOwned(id);
@@ -222,7 +257,8 @@ async function continueStory(req, env, userId, id) {
   try {
     const next = await writeNextScene(env, story, p.premium, trace);
     const media = [];
-    const scene = await addMedia(env, new URL(req.url).origin, id, story.scenes.length, next, story, p.premium, media, trace);
+    const cast = await loadCastRefs(store, story.cast);
+    const scene = await addMedia(env, new URL(req.url).origin, id, story.scenes.length, next, { ...story, cast }, p.premium, media, trace);
     story.scenes.push(scene);
     story.visuals = [...(story.visuals || []), next.visual];
     await store.save(story, media);
@@ -339,7 +375,7 @@ async function addEpisodeMedia(env, origin, drama, n, episode, premium, media, t
     const pic = await paintDramaScene(env, drama, s, premium, trace);
     const out = { ...s };
     if (pic) {
-      const name = `e${n}-s${i}.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+      const name = `e${n}-s${i}.${extFor(pic.type)}`;
       media.push({ name, ...pic });
       out.image = `${origin}/media/${drama.id}/${name}`;
     }
@@ -375,7 +411,10 @@ async function createDrama(req, env, userId) {
       cast: written.cast, plan: written.plan, episodes: [], public: body.public !== false,
     };
     const media = [];
-    drama.episodes.push(await addEpisodeMedia(env, new URL(req.url).origin, drama, 1, written.episode, p.premium, media, trace));
+    const origin = new URL(req.url).origin;
+    const cast = await paintCast(env, origin, id, written.cast, style, p.premium, media, trace);
+    drama.episodes.push(await addEpisodeMedia(env, origin, { ...drama, cast }, 1, written.episode, p.premium, media, trace));
+    drama.cast = publicCast(cast);
     await storyStub(env, id).save(drama, media);
     await userStub(env, `u:${userId}`).addOwned(id);
     if (drama.public) await feed(env).feedAdd(dramaSummary(drama));
@@ -413,7 +452,8 @@ async function nextEpisode(req, env, userId, id) {
     const n = d.episodes.length + 1;
     const written = await writeEpisode(env, d, n, p.premium, trace);
     const media = [];
-    const episode = await addEpisodeMedia(env, new URL(req.url).origin, d, n, written, p.premium, media, trace);
+    const cast = await loadCastRefs(store, d.cast);
+    const episode = await addEpisodeMedia(env, new URL(req.url).origin, { ...d, cast }, n, written, p.premium, media, trace);
     d.episodes.push(episode);
     await store.save(d, media);
     if (d.public) await feed(env).feedUpdate(id, { episodesMade: d.episodes.length, updatedAt: Date.now() });
@@ -468,9 +508,94 @@ async function saveProfile(req, env, userId) {
   const adult = isAdult(birthYear);
   const prefs = cleanPrefs(body.prefs ?? old.prefs, SUPPORTED_LANGS, CATEGORIES);
   if (!adult) prefs.spicy = false;
-  const profile = { ...old, name: String(body.name ?? old.name ?? '').trim().slice(0, 60), username, birthYear, adult, prefs, updatedAt: Date.now() };
+  const profile = {
+    ...old, name: String(body.name ?? old.name ?? '').trim().slice(0, 60), username, birthYear, adult, prefs, updatedAt: Date.now(),
+    bio: String(body.bio ?? old.bio ?? '').trim().slice(0, 160),
+    link: body.link !== undefined ? cleanLink(body.link) : old.link || '',
+    socials: body.socials !== undefined ? cleanSocials(body.socials) : old.socials || {},
+  };
+  if (body.link && !profile.link) return fail(400, 'bad_link');
   await store.setProfile(profile);
   return json({ profile });
+}
+
+// A link in the bio: http(s) only, so it can't run code when tapped.
+function cleanLink(v) {
+  const raw = String(v || '').trim().slice(0, 200);
+  if (!raw) return '';
+  try {
+    const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return ['http:', 'https:'].includes(u.protocol) && u.hostname.includes('.') ? u.href : '';
+  } catch { return ''; }
+}
+const HANDLE = /^[A-Za-z0-9_.]{1,30}$/;
+function cleanSocials(v) {
+  const out = {};
+  for (const k of ['tiktok', 'instagram', 'x']) {
+    const h = String(v?.[k] || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?(tiktok\.com\/@?|instagram\.com\/|x\.com\/|twitter\.com\/)/i, '').replace(/\/.*$/, '');
+    if (HANDLE.test(h)) out[k] = h;
+  }
+  return out;
+}
+
+// Profile picture: an uploaded image (the app shrinks it to 512x512 first) or one made by AI.
+async function setAvatar(req, env, userId) {
+  if (!isAccount(userId)) return fail(403, 'account_required');
+  const body = await req.json().catch(() => null);
+  if (!body) return fail(400, 'bad_json');
+  const store = profileStub(env, userId);
+  const prof = await store.getProfile();
+  if (!prof) return fail(400, 'no_profile');
+  let pic = null;
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  if (typeof body.image === 'string') {
+    const b64 = body.image.replace(/^data:image\/[a-z]+;base64,/, '');
+    if (b64.length > 600000) return fail(413, 'too_big');
+    let data;
+    try { data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)); } catch { return fail(400, 'bad_image'); }
+    const type = imageType(data);
+    const ok = (data[0] === 0xff && data[1] === 0xd8) || type !== 'image/jpeg';
+    if (!ok || data.length < 100) return fail(400, 'bad_image');
+    pic = { type, data };
+  } else if (typeof body.describe === 'string' && body.describe.trim()) {
+    const denied = await takeAllowance(env, req, p, day, taken);
+    if (denied) { await refundAll(taken, day); return denied; }
+    const style = STYLES.includes(body.style) ? body.style : 'anime';
+    pic = await paintHeadshot(env, { name: 'a profile picture', look: `an adult, ${String(body.describe).slice(0, 300)}`, style }, p.premium);
+    if (!pic) { await refundAll(taken, day); return fail(503, 'busy'); }
+  } else return fail(400, 'bad_input');
+  const id = `p-${await creatorTag(userId)}`;
+  const name = `avatar-${Date.now()}.${extFor(pic.type)}`;
+  await storyStub(env, id).putMedia(name, pic.type, pic.data);
+  const profile = { ...prof, avatar: `${new URL(req.url).origin}/media/${id}/${name}`, updatedAt: Date.now() };
+  await store.setProfile(profile);
+  return json({ profile, usage: await usageOf(env, p, day) });
+}
+
+// Someone's public page: their profile and their public stories and dramas.
+async function publicProfile(env, userId, name) {
+  const n = String(name || '').toLowerCase();
+  if (!USERNAME.test(n)) return fail(404, 'not_found');
+  const owner = await userStub(env, '__usernames__').usernameOwner(n);
+  if (!owner) return fail(404, 'not_found');
+  const ownerState = profileStub(env, owner);
+  const prof = await ownerState.getProfile();
+  if (!prof) return fail(404, 'not_found');
+  const spicy = await spicyAllowed(env, userId);
+  const ids = (await ownerState.listOwned()).filter((id) => /^[sd]-/.test(id)).slice(-120);
+  const items = [];
+  for (const id of ids) {
+    const it = await feed(env).feedGet(id);
+    if (it && !it.hidden && (spicy || !it.spicy)) { const { reports, ...x } = it; items.push(x); }
+  }
+  items.sort((a, b) => b.createdAt - a.createdAt);
+  return json({
+    user: { username: prof.username, name: prof.name || '', bio: prof.bio || '', link: prof.link || '', socials: prof.socials || {}, avatar: prof.avatar || null, me: owner === userId },
+    items: items.slice(0, 60),
+    likes: items.reduce((n2, x) => n2 + (x.likes || 0), 0),
+  });
 }
 
 async function usernameFree(env, userId, name) {
@@ -488,6 +613,7 @@ async function deleteAccount(env, userId) {
   const prof = await store.getProfile();
   if (prof?.username) await userStub(env, '__usernames__').releaseUsername(prof.username, userId);
   await store.deleteProfile();
+  await storyStub(env, `p-${await creatorTag(userId)}`).deleteAll();
   // Everything they made goes too: stories, dramas, characters and chats.
   const owned = await store.listOwned();
   for (const id of owned) { await removeItem(env, id); await store.removeOwned(id); }
@@ -590,15 +716,24 @@ async function createCharacter(req, env, userId) {
     }
     const media = [];
     let image = null;
+    let face = null;
     if (!seed) {
-      const pic = await paintCharacter(env, c, style, p.premium, trace);
+      const origin = new URL(req.url).origin;
+      // A face first, then the full portrait drawn from it, so later chat pictures match.
+      const head = await paintHeadshot(env, { name: c.name, look: `an adult, ${c.appearance}`, style }, p.premium, trace);
+      if (head) {
+        const name = `face.${extFor(head.type)}`;
+        media.push({ name, ...head });
+        face = `${origin}/media/${id}/${name}`;
+      }
+      const pic = await paintCharacter(env, c, style, p.premium, trace, head);
       if (pic) {
-        const name = `portrait.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+        const name = `portrait.${extFor(pic.type)}`;
         media.push({ name, ...pic });
-        image = `${new URL(req.url).origin}/media/${id}/${name}`;
+        image = `${origin}/media/${id}/${name}`;
       }
     }
-    const character = { id, ...c, lang, style, image, seedId: seed, owner: userId, createdAt: Date.now() };
+    const character = { id, ...c, lang, style, image, face, seedId: seed, owner: userId, createdAt: Date.now() };
     const store = charStub(env, id);
     await store.save(character, media);
     await store.saveChat({ messages: [], persona: '', memory: '' });
@@ -660,9 +795,12 @@ async function chatPicture(req, env, userId, id) {
   try {
     const state = await owned.store.getChat();
     const last = [...state.messages].reverse().find((m) => m.role === 'character')?.text || owned.c.greeting;
-    const pic = await paintChatScene(env, owned.c, last, owned.c.style, p.premium, trace);
+    const faceFile = owned.c.face ? owned.c.face.split('/').pop() : null;
+    const faceItem = faceFile ? await owned.store.getMedia(faceFile) : null;
+    const ref = faceItem ? { type: faceItem.type, data: new Uint8Array(faceItem.data) } : null;
+    const pic = await paintChatScene(env, owned.c, last, owned.c.style, p.premium, trace, ref);
     if (!pic) throw new ProviderBusyError('no picture');
-    const name = `chat-${Date.now()}.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+    const name = `chat-${Date.now()}.${extFor(pic.type)}`;
     await owned.store.putMedia(name, pic.type, pic.data);
     const url = `${new URL(req.url).origin}/media/${id}/${name}`;
     const target = [...state.messages].reverse().find((m) => m.role === 'character');
@@ -702,7 +840,8 @@ export default {
 
     try {
       if (parts[0] === 'media' && parts.length === 3 && req.method === 'GET') return await media(env, parts[1], parts[2]);
-      if (url.pathname === '/api/health') return json({ ok: true });
+      // `features` lets tools check what this server can do (scripts/make-samples.mjs needs cast portraits).
+      if (url.pathname === '/api/health') return json({ ok: true, features: ['cast-portraits', 'profiles'] });
       if (url.pathname === '/api/ads/ssv' && req.method === 'GET') return await adCallback(env, url);
 
       if (url.pathname === '/api/admin/reports') {
@@ -730,6 +869,8 @@ export default {
 
       if (url.pathname === '/api/profile' && req.method === 'GET') return await getProfile(env, userId, account);
       if (url.pathname === '/api/profile' && req.method === 'POST') return await saveProfile(req, env, userId);
+      if (url.pathname === '/api/profile/avatar' && req.method === 'POST') return await setAvatar(req, env, userId);
+      if (parts[0] === 'api' && parts[1] === 'users' && parts.length === 3 && req.method === 'GET') return await publicProfile(env, userId, decodeURIComponent(parts[2]));
       if (parts[0] === 'api' && parts[1] === 'username' && parts.length === 3 && req.method === 'GET') return await usernameFree(env, userId, decodeURIComponent(parts[2]));
       if (url.pathname === '/api/account/claim' && req.method === 'POST') return await claim(req, env, userId);
       if (url.pathname === '/api/account/delete' && req.method === 'POST') return await deleteAccount(env, userId);

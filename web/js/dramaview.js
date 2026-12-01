@@ -78,6 +78,7 @@ export function dramaView(view, ctx, id, params) {
               <p class="line-en" lang="en" dir="ltr" hidden></p>
             </div>
             <div class="end-card" hidden></div>
+            <div class="intro-card" hidden></div>
             <div class="dock">
               <button class="icon-btn" data-act="voice" aria-pressed="true" aria-label="${esc(t('drama.voices'))}" title="${esc(t('drama.voices'))}">${ICON.sound}</button>
               ${d.lang !== 'en' ? `<button class="icon-btn" data-act="translate" aria-pressed="false" aria-label="${esc(t('story.translation'))}" title="${esc(t('story.translation'))}">${ICON.translate}</button>` : ''}
@@ -92,8 +93,8 @@ export function dramaView(view, ctx, id, params) {
           ${d.titleEn && d.titleEn !== d.title ? `<p class="card-sub" lang="en" dir="ltr">${esc(d.titleEn)}</p>` : ''}
           ${d.logline ? `<p class="logline" lang="${lang.code}" dir="${lang.dir}">${esc(d.logline)}</p>` : ''}
           ${d.loglineEn && d.loglineEn !== d.logline ? `<p class="card-sub" lang="en" dir="ltr">${esc(d.loglineEn)}</p>` : ''}
-          <p class="meta">${d.author ? esc(t('card.by', { name: d.author })) + ' · ' : ''}${esc(t('drama.episodesOf', { n: formatNumber(d.episodes.length), total: formatNumber(total) }))}${d.likes ? ` · ♥ ${formatNumber(d.likes)}` : ''}</p>
-          <div class="cast">${d.cast.map((c, i) => `<span class="cast-chip" style="--c:${CAST_COLORS[i % 4]}"><b>${esc(c.name)}</b>${c.role ? ` <small>${esc(c.role)}</small>` : ''}</span>`).join('')}</div>
+          <p class="meta">${d.author ? `${/^[a-z0-9_.]{3,24}$/.test(d.author) ? `<a href="#/u/${esc(d.author)}">${esc(t('card.by', { name: '@' + d.author }))}</a>` : esc(t('card.by', { name: d.author }))} · ` : ''}${esc(t('drama.episodesOf', { n: formatNumber(d.episodes.length), total: formatNumber(total) }))}${d.likes ? ` · ♥ ${formatNumber(d.likes)}` : ''}</p>
+          <div class="cast">${d.cast.map((c, i) => castChip(c, i)).join('')}</div>
           <h2 class="eps-title">${esc(t('drama.episodes'))}</h2>
           <ol class="episodes"></ol>
           <div class="actions owner-actions"></div>
@@ -110,6 +111,7 @@ export function dramaView(view, ctx, id, params) {
     const lineEl = view.querySelector('.line');
     const enEl = view.querySelector('.line-en');
     const endCard = view.querySelector('.end-card');
+    const introCard = view.querySelector('.intro-card');
     const playBtn = view.querySelector('[data-act=play]');
     const epList = view.querySelector('.episodes');
     const ownerBox = view.querySelector('.owner-actions');
@@ -138,14 +140,37 @@ export function dramaView(view, ctx, id, params) {
       endCard.hidden = true;
       renderEpisodes();
       history.replaceState(null, '', `#/drama/${encodeURIComponent(d.id)}?ep=${n}`);
-      playing = true;
-      go(0);
+      showIntro(n);
+    }
+
+    // Before each episode: what it's about, and (for episode 1) who's who.
+    function showIntro(n) {
+      playing = false;
+      token++;
+      stopSpeaking();
+      step = 0;
+      sync();
+      const plan = d.plan?.[n - 1] || {};
+      const about = n === 1 ? d.logline : plan.summary;
+      const aboutEn = n === 1 ? d.loglineEn : plan.summaryEn;
+      introCard.hidden = false;
+      introCard.closest('.player').classList.add('intro-open');
+      introCard.innerHTML = `
+        <p class="intro-ep">${esc(t('drama.ep', { n: formatNumber(n) }))}${total ? ` / ${formatNumber(total)}` : ''}</p>
+        <h2 lang="${lang.code}" dir="${lang.dir}">${esc(episode.title)}</h2>
+        ${about ? `<p class="intro-about" lang="${lang.code}" dir="${lang.dir}">${esc(about)}</p>` : ''}
+        ${aboutEn && aboutEn !== about && currentLanguage().code !== d.lang ? `<p class="intro-en" lang="en" dir="ltr">${esc(aboutEn)}</p>` : ''}
+        ${n === 1 ? `<div class="intro-cast">${d.cast.map((c, i) => `<div class="intro-person" style="--c:${CAST_COLORS[i % 4]}">${face(c, i, 64)}<b>${esc(c.name)}</b>${c.role ? `<small>${esc(c.role)}</small>` : ''}</div>`).join('')}</div>` : ''}
+        <button class="btn primary big" data-act="watch">▶ ${esc(t('drama.watchEp', { n: formatNumber(n) }))}</button>`;
+      introCard.querySelector('[data-act=watch]').addEventListener('click', () => { introCard.hidden = true; introCard.closest('.player').classList.remove('intro-open'); playing = true; go(0); });
     }
 
     function sync() {
       const s = steps[step];
       const i = d.cast.findIndex((c) => c.name === s.line.who);
-      whoEl.textContent = s.line.who === 'Narrator' ? '' : s.line.who;
+      const person = i >= 0 ? d.cast[i] : null;
+      whoEl.innerHTML = person ? `${person.image ? `<img src="${esc(person.image)}" alt="">` : ''}${esc(person.name)}` : esc(s.line.who);
+      whoEl.classList.toggle('no-face', !person?.image);
       whoEl.hidden = s.line.who === 'Narrator';
       whoEl.style.setProperty('--c', CAST_COLORS[(i < 0 ? 0 : i) % 4]);
       lineEl.textContent = s.line.text;
@@ -223,6 +248,7 @@ export function dramaView(view, ctx, id, params) {
     }));
 
     playBtn.addEventListener('click', () => {
+      if (!introCard.hidden) { introCard.querySelector('[data-act=watch]').click(); return; }
       if (!endCard.hidden) { playing = true; go(0); return; }
       playing = !playing;
       if (playing) go(step); else { token++; stopSpeaking(); sync(); }
@@ -275,6 +301,16 @@ export function dramaView(view, ctx, id, params) {
 
     loadEpisode(ep);
   }
+}
+
+// A cast member's face: their AI portrait, or their initial in their colour.
+function face(c, i, size) {
+  return c.image
+    ? `<img class="face" src="${esc(c.image)}" alt="" width="${size}" height="${size}" loading="lazy">`
+    : `<span class="face initial" style="--c:${CAST_COLORS[i % 4]};inline-size:${size}px;block-size:${size}px">${esc((c.name || '?').slice(0, 1))}</span>`;
+}
+function castChip(c, i) {
+  return `<span class="cast-chip" style="--c:${CAST_COLORS[i % 4]}">${face(c, i, 34)}<span><b>${esc(c.name)}</b>${c.role ? `<small>${esc(c.role)}</small>` : ''}</span></span>`;
 }
 
 // ---------- new drama ----------

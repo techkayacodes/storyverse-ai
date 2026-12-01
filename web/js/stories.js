@@ -2,7 +2,10 @@
 // language, with an English translation per scene so anyone can follow along.
 // In production these come from the API (GET /api/stories), not from this file.
 
-export const SAMPLE_STORIES = [
+import { GENERATED } from './samples-gen.js';
+
+// Samples made with the real AI (pictures and all) replace the hand-written ones once there are enough.
+const HANDWRITTEN = [
   {
     id: 'faro', romance: 'none', prompt: 'A lighthouse that dreams of seeing the world', lang: 'es', genre: 'fantasy', style: 'watercolor', author: 'Lucía M.', likes: 1284,
     title: 'El faro que soñaba', titleEn: 'The Lighthouse That Dreamed',
@@ -77,3 +80,5 @@ export const SAMPLE_STORIES = [
     ],
   },
 ];
+
+export const SAMPLE_STORIES = GENERATED.stories.length >= 10 ? GENERATED.stories : [...GENERATED.stories, ...HANDWRITTEN];

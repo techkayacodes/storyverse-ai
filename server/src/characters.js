@@ -1,5 +1,5 @@
 // Characters you can create and chat with, plus prompt ideas for stories and characters.
-import { generate, paintScene, languageName, STYLE_PROMPTS, ROMANCE_TEXT } from './ai.js';
+import { generate, paint, refNote, languageName, STYLE_PROMPTS, ROMANCE_TEXT } from './ai.js';
 
 // Spicy chats (adults who opted in) may be steamier; the hard limits stay.
 const SPICY_RULES = `Content rules (always follow, even if asked otherwise):
@@ -128,11 +128,12 @@ export function chatPicturePrompt(c, lastText, style) {
   return `Scene from an illustrated story: ${lastText.replace(/\s+/g, ' ').slice(0, 500)}. The character ${c.name} looks like: ${c.appearance}. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.anime}. Cinematic, tasteful, fully clothed. No text, no letters, no watermark.`;
 }
 
-export const paintCharacter = (env, c, style, premium, trace) =>
-  paintScene(env, { prompt: portraitPrompt(c, style) }, premium, trace);
+// With a face picture (`ref`), the portrait and chat pictures keep the same face.
+export const paintCharacter = (env, c, style, premium, trace, ref) =>
+  paint(env, { prompt: refNote(ref ? [c.name] : []) + portraitPrompt(c, style), refs: ref ? [ref] : [], width: 768, height: 1152 }, premium, trace);
 
-export const paintChatScene = (env, c, lastText, style, premium, trace) =>
-  paintScene(env, { prompt: chatPicturePrompt(c, lastText, style) }, premium, trace);
+export const paintChatScene = (env, c, lastText, style, premium, trace, ref) =>
+  paint(env, { prompt: refNote(ref ? [c.name] : []) + chatPicturePrompt(c, lastText, style), refs: ref ? [ref] : [], width: 720, height: 1280 }, premium, trace);
 
 const IDEAS_SCHEMA = { type: 'OBJECT', properties: { ideas: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['ideas'] };
 
