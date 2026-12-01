@@ -42,17 +42,24 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== '
   const dict = JSON.parse(readFileSync(path, 'utf8'));
   const missing = Object.entries(en).filter(([k]) => !(k in dict));
   if (!missing.length) { console.log(`${lang}: complete`); continue; }
-  // The free Gemini tier allows only a few requests a minute: wait and retry on 429.
-  let out;
-  for (let attempt = 1; attempt <= 5 && !out; attempt++) {
-    try { out = await translate(lang, missing); }
-    catch (err) {
-      if (!String(err.message).includes('429') || attempt === 5) { console.warn(`${lang}: failed (${err.message.slice(0, 120)})`); break; }
-      console.log(`${lang}: rate limited, waiting ${attempt * 20}s`);
-      await new Promise((r) => setTimeout(r, attempt * 20000));
+  // Translate in batches. A batch that keeps failing (rate limits, or a malformed JSON reply
+  // caused by one tricky string) is split in half until the bad string is isolated and skipped.
+  const out = {};
+  async function run(batch, depth = 0) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try { Object.assign(out, await translate(lang, batch)); return; }
+      catch (err) {
+        const limited = String(err.message).includes('429');
+        if (!limited && batch.length > 1) break;
+        if (attempt === 3) { console.warn(`${lang}: skipped ${batch.map(([k]) => k).join(', ')} (${err.message.slice(0, 80)})`); return; }
+        await new Promise((r) => setTimeout(r, (limited ? attempt * 20 : 3) * 1000));
+      }
     }
+    const mid = Math.ceil(batch.length / 2);
+    await run(batch.slice(0, mid), depth + 1);
+    await run(batch.slice(mid), depth + 1);
   }
-  if (!out) continue;
+  for (let i = 0; i < missing.length; i += 30) await run(missing.slice(i, i + 30));
   let added = 0;
   for (const [k, v] of missing) {
     const tr = out[k];

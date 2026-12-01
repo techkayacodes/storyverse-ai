@@ -44,6 +44,11 @@ ADS_PER_DAY = "10"
 STORIES_PER_AD = "5"
 # "client" until AdMob server-side verification is set up, then "ssv" (docs/BACKEND_SETUP.md, part 5).
 AD_REWARD_MODE = "client"
+# AI dramas: episodes per series (each episode counts as one story).
+FREE_DRAMA_EPISODES = "6"
+PREMIUM_DRAMA_EPISODES = "10"
+# A public story or drama is hidden from the feed after this many different people report it.
+REPORTS_TO_HIDE = "3"
 # Maximum scenes per story.
 FREE_MAX_SCENES = "5"
 PREMIUM_MAX_SCENES = "8"
@@ -62,6 +67,10 @@ PREMIUM_IMAGE_STEPS = "8"
 TTS_MODEL = "@cf/deepgram/aura-2-en"
 TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
 TTS_PREMIUM_ONLY = "1"
+
+# Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
+# Leave empty until accounts are set up; the app then works with guest accounts only.
+FIREBASE_PROJECT_ID = "storyverse-c732e"
 
 # RevenueCat entitlement identifier that means "premium".
 PREMIUM_ENTITLEMENT = "premium"

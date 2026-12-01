@@ -1,0 +1,8 @@
+# The Storyverse website: the files in web/, served by Cloudflare (free plan).
+# Deployed by .github/workflows/web.yml. Address: https://storyverse.<your-subdomain>.workers.dev
+name = "storyverse"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[assets]
+directory = "../web"

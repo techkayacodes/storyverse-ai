@@ -2,7 +2,8 @@
 // app.js passes in a few shared pieces (story cards, error messages) through `ctx`.
 import { t, currentLanguage, getLanguage, LANGUAGES, formatNumber } from './i18n.js';
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
-import { esc, allStories, findStory, animate, onCleanup, onRedraw, sceneFor, STYLES } from './ui.js';
+import { esc, allStories, findStory, animate, onCleanup, onRedraw, sceneFor, STYLES, hrefFor } from './ui.js';
+import { likeOnServer, blockedCount, unblockAll } from './community.js';
 import { speak as speakText, stopSpeaking } from './platform.js';
 import { userId, getPlan, hasBackend } from './account.js';
 import {
@@ -10,6 +11,17 @@ import {
   loadCharacter, sendMessage, chatPicture, saveChatSettings, restartChat, chatPrefs, setChatPrefs, promptIdeas,
   draftCharacter, createCharacter, defaultPersona, setDefaultPersona, displayName, setDisplayName,
 } from './characters.js';
+import { personalize, currentMode, setMode, MODES, spicyOn, getPrefs, setPrefs, saveProfile, isAdultYear, ROMANCE_TYPES } from './prefs.js';
+import { currentUser, signOut, authConfigured, deleteFirebaseUser } from './auth.js';
+import { api } from './account.js';
+
+// Romance type and Spicy controls, shared by the story and character forms.
+export function romanceFields() {
+  const pref = getPrefs().romance || 'any';
+  return `<label class="field"><span>${esc(t('survey.romanceTitle'))}</span><select name="romance">${ROMANCE_TYPES.map((r) => `<option value="${r}" ${r === pref ? 'selected' : ''}>${esc(t(`romance.${r}`))}</option>`).join('')}</select></label>
+    ${spicyOn() ? `<label class="switch-row spicy-inline"><span><strong>🌶 ${esc(t('spicy.title'))}</strong><small>${esc(t('spicy.short'))}</small></span><input type="checkbox" name="spicy" ${currentMode() === 'spicy' ? 'checked' : ''}></label>` : ''}`;
+}
+export const romanceValues = (form) => ({ romance: form.elements.romance?.value || 'any', spicy: !!form.elements.spicy?.checked });
 
 const GENRE_FOR = { romance: 'romance', family: 'comedy', fantasy: 'fantasy', supernatural: 'fantasy', horror: 'mystery', adventure: 'adventure', mystery: 'mystery', friendship: 'comedy', sliceoflife: 'comedy', comedy: 'comedy' };
 
@@ -88,11 +100,33 @@ function chatTextHTML(text) {
 }
 const plainText = (text) => String(text || '').replace(/\*/g, '').replace(/\s+/g, ' ').trim();
 
+// ---------- personalisation ----------
+// Look up a liked item ("story:<id>" / "char:<id>") so the ranking can learn from it.
+function lookupLiked(key) {
+  const [kind, ...rest] = key.split(':');
+  const id = rest.join(':');
+  return kind === 'story' ? findStory(id) : allCharacters().find((c) => c.id === id);
+}
+const forMe = (items, mode) => personalize(items, { fallbackLang: currentLanguage().code, mode, lookup: lookupLiked });
+
+// The "mode" dropdown: For you, Straight romance, Boys' love, Girls' love, Bi, Fantasy, Mystery, Spicy.
+function modePicker(mode) {
+  const modes = MODES.filter((m) => m !== 'spicy' || spicyOn());
+  return `<label class="mode-pick"><select data-act="mode" aria-label="${esc(t('mode.label'))}">${modes.map((m) => `<option value="${m}" ${m === mode ? 'selected' : ''}>${esc(t(`mode.${m}`))}</option>`).join('')}</select></label>`;
+}
+function wireModePicker(view, rerender) {
+  view.querySelector('[data-act=mode]')?.addEventListener('change', (e) => { setMode(e.target.value); rerender(); });
+}
+const emptyFeed = () => `<div class="empty-state"><p>${esc(t('feed.nothingForYou'))}</p><a class="btn" href="#/me">${esc(t('me.editPrefs'))}</a><a class="btn primary" href="#/create">✦ ${esc(t('hero.cta'))}</a></div>`;
+
 // ---------- Discover ----------
 export function discoverView(view, ctx) {
-  const stories = allStories();
-  const chars = allCharacters();
-  const featured = [...stories.slice(0, 3).map((s) => ({ kind: 'story', s })), ...chars.slice(0, 3).map((c) => ({ kind: 'char', c }))];
+  const mode = currentMode();
+  const everything = forMe(allStories(), mode);
+  const dramas = everything.filter((s) => s.kind === 'drama');
+  const stories = everything.filter((s) => s.kind !== 'drama');
+  const chars = forMe(allCharacters(), mode);
+  const featured = [...[...dramas.slice(0, 1), ...stories.slice(0, dramas.length ? 2 : 3)].map((s) => ({ kind: 'story', s })), ...chars.slice(0, 3).map((c) => ({ kind: 'char', c }))];
   const rankings = [
     ...CATEGORIES.map((cat) => ({ title: t(`cat.${cat}`), items: chars.filter((c) => c.category === cat) })),
     ...TRAITS.map((tr) => ({ title: t(`trait.${tr}`), items: chars.filter((c) => (c.traits || []).includes(tr)) })),
@@ -101,22 +135,29 @@ export function discoverView(view, ctx) {
   view.innerHTML = `
     <section class="discover">
       <h1 class="sr-only">${esc(t('hero.title'))}</h1>
-      <form class="searchbar" role="search">
-        <span aria-hidden="true">⌕</span>
-        <input name="q" type="search" placeholder="${esc(t('explore.search'))}" autocomplete="off">
-      </form>
-      <div class="hero-carousel" aria-roledescription="carousel">
+      <div class="explore-top">
+        <form class="searchbar" role="search">
+          <span aria-hidden="true">⌕</span>
+          <input name="q" type="search" placeholder="${esc(t('explore.search'))}" autocomplete="off">
+        </form>
+        ${modePicker(mode)}
+      </div>
+      ${!stories.length && !chars.length ? emptyFeed() : ''}
+      <div class="hero-carousel" aria-roledescription="carousel" ${featured.length ? '' : 'hidden'}>
         ${featured.map((f, i) => `
-          <a class="slide ${i ? '' : 'on'}" href="${f.kind === 'story' ? `#/story/${esc(f.s.id)}` : charHref(f.c)}" data-i="${i}">
+          <a class="slide ${i ? '' : 'on'}" href="${f.kind === 'story' ? esc(hrefFor(f.s)) : charHref(f.c)}" data-i="${i}">
             <canvas aria-hidden="true"></canvas>
             <span class="slide-txt">
-              <span class="pill">${esc(f.kind === 'story' ? t('feed.story') : t('feed.character'))}</span>
+              <span class="pill">${esc(f.kind === 'story' ? (f.s.kind === 'drama' ? t('drama.title') : t('feed.story')) : t('feed.character'))}</span>
               <strong lang="${esc(f.kind === 'story' ? f.s.lang : f.c.lang)}">${esc(f.kind === 'story' ? f.s.title : f.c.name)}</strong>
               <span>${f.kind === 'story' ? esc(f.s.titleEn && f.s.titleEn !== f.s.title ? f.s.titleEn : (f.s.scenes[0]?.text || '')) : taglineHTML(f.c)}</span>
             </span>
           </a>`).join('')}
         <div class="dots">${featured.map((_, i) => `<button class="${i ? '' : 'on'}" data-dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>
       </div>
+
+      ${dramas.length ? `<div class="section-head"><h2>🎬 ${esc(t('drama.titlePlural'))}</h2><a class="more" href="#/drama/new">＋ ${esc(t('drama.new'))}</a></div>
+      <div class="hrow drama-row">${dramas.slice(0, 12).map(ctx.cardHTML).join('')}</div>` : ''}
 
       <div class="section-head"><h2>${esc(t('discover.characters'))}</h2><a class="more" href="#/explore?f=characters">${esc(t('discover.seeAll'))} ›</a></div>
       <div class="hrow">${chars.slice(0, 12).map((c) => characterCard(c, 'mini')).join('')}</div>
@@ -137,6 +178,7 @@ export function discoverView(view, ctx) {
     e.preventDefault();
     location.hash = `#/explore?q=${encodeURIComponent(e.currentTarget.elements.q.value.trim())}`;
   });
+  wireModePicker(view, () => { location.hash = '#/'; window.dispatchEvent(new HashChangeEvent('hashchange')); });
   wireCharacterCards(view);
   ctx.wireCards(view);
 
@@ -164,6 +206,7 @@ export function discoverView(view, ctx) {
   });
   onCleanup(animate((now) => {
     const el = now - shownAt;
+    if (!slides.length) return;
     if (el > 5.5) show(current + 1);
     const canvas = slides[current].querySelector('canvas');
     const [c2, w, h] = fitCanvas(canvas);
@@ -195,10 +238,10 @@ export function exploreView(view, ctx, params) {
   function render() {
     const q = query.toLowerCase();
     const matches = (x) => !q || JSON.stringify([x.name, x.title, x.titleEn, x.tagline, x.taglineEn, x.prompt]).toLowerCase().includes(q);
-    const chars = allCharacters().filter((c) => matches(c)
+    const chars = forMe(allCharacters(), 'foryou').filter((c) => matches(c)
       && (gender === 'all' || c.gender === gender)
       && (filter === 'all' || filter === 'characters' || c.category === filter || (c.traits || []).includes(filter)));
-    const stories = filter === 'all' || filter === 'stories' ? allStories().filter((s) => matches(s)) : [];
+    const stories = filter === 'all' || filter === 'stories' ? forMe(allStories(), 'foryou').filter((s) => matches(s)) : [];
     const items = [...chars.map((c) => characterCard(c, 'tile')), ...(gender === 'all' ? stories.map(ctx.cardHTML) : [])];
     grid.innerHTML = items.join('') || `<p class="empty">${esc(t('explore.none'))}</p>`;
     wireCharacterCards(grid);
@@ -221,8 +264,9 @@ const likes = () => { try { return new Set(JSON.parse(localStorage.getItem(LIKES
 const saveLikes = (s) => { try { localStorage.setItem(LIKES_KEY, JSON.stringify([...s])); } catch { /* ignore */ } };
 
 export function feedView(view, ctx) {
-  const stories = allStories();
-  const chars = allCharacters();
+  const mode = currentMode();
+  const stories = forMe(allStories(), mode);
+  const chars = forMe(allCharacters(), mode);
   // Mix: two stories, then a character, and so on.
   const items = [];
   let si = 0, ci = 0;
@@ -231,7 +275,7 @@ export function feedView(view, ctx) {
     if (ci < chars.length) items.push({ kind: 'char', x: chars[ci++] });
   }
   const liked = likes();
-  view.innerHTML = `<section class="feed">${items.map((it, i) => {
+  view.innerHTML = `<div class="feed-top">${modePicker(mode)}</div><section class="feed">${items.length ? '' : emptyFeed()}${items.map((it, i) => {
     const x = it.x;
     const lang = getLanguage(x.lang || 'en');
     const key = it.kind + ':' + x.id;
@@ -239,26 +283,30 @@ export function feedView(view, ctx) {
     const line = it.kind === 'story' ? x.scenes[0]?.text : x.tagline;
     return `<article class="slide-v" data-i="${i}">
       <canvas aria-hidden="true"></canvas>
-      <a class="slide-open" href="${it.kind === 'story' ? `#/story/${esc(x.id)}` : charHref(x)}" aria-label="${esc(title)}"></a>
+      <a class="slide-open" href="${it.kind === 'story' ? esc(hrefFor(x)) : charHref(x)}" aria-label="${esc(title)}"></a>
       <div class="slide-info">
-        <span class="pill">${esc(it.kind === 'story' ? t('feed.story') : t('feed.character'))} · ${esc(lang.native)}</span>
+        <span class="pill">${esc(it.kind === 'story' ? (x.kind === 'drama' ? '🎬 ' + t('drama.title') : t('feed.story')) : t('feed.character'))} · ${esc(lang.native)}</span>
         <h2 lang="${lang.code}" dir="${lang.dir}">${esc(title)}</h2>
         <p lang="${lang.code}" dir="${lang.dir}">${esc(plainText(line))}</p>
         ${x.author ? `<p class="by">${esc(t('card.by', { name: x.author }))}</p>` : ''}
       </div>
       <div class="rail">
         <button class="rail-btn ${liked.has(key) ? 'on' : ''}" data-like="${esc(key)}" aria-label="${esc(t('feed.like'))}"><span>♥</span></button>
-        <a class="rail-btn" href="${it.kind === 'story' ? `#/story/${esc(x.id)}` : chatHref(x)}" aria-label="${esc(it.kind === 'story' ? t('story.play') : t('chat.start'))}"><span>${it.kind === 'story' ? '▶' : '💬'}</span></a>
-        ${it.kind === 'story' ? `<button class="rail-btn" data-chatstory="${esc(x.id)}" aria-label="${esc(t('story.chatCharacter'))}"><span>💬</span></button>` : ''}
+        <a class="rail-btn" href="${it.kind === 'story' ? esc(hrefFor(x)) : chatHref(x)}" aria-label="${esc(it.kind === 'story' ? t('story.play') : t('chat.start'))}"><span>${it.kind === 'story' ? '▶' : '💬'}</span></a>
+        ${x.likes ? `<span class="rail-count">${formatNumber(x.likes)}</span>` : ''}
+        ${it.kind === 'story' && x.kind !== 'drama' ? `<button class="rail-btn" data-chatstory="${esc(x.id)}" aria-label="${esc(t('story.chatCharacter'))}"><span>💬</span></button>` : ''}
       </div>
     </article>`;
   }).join('')}</section>`;
 
+  wireModePicker(view, () => feedView(view, ctx));
   view.querySelectorAll('[data-like]').forEach((b) => b.addEventListener('click', () => {
     const set = likes();
     if (set.has(b.dataset.like)) set.delete(b.dataset.like); else set.add(b.dataset.like);
     saveLikes(set);
     b.classList.toggle('on');
+    const [kind, id] = b.dataset.like.split(':');
+    if (kind === 'story') likeOnServer(id, set.has(b.dataset.like)).catch(() => {});
   }));
   view.querySelectorAll('[data-chatstory]').forEach((b) => b.addEventListener('click', () => chatWithStory(findStory(b.dataset.chatstory), b, ctx)));
 
@@ -276,6 +324,7 @@ export function feedView(view, ctx) {
   onCleanup(() => io.disconnect());
   slides.forEach((s, i) => { const [c2, w, h] = fitCanvas(s.querySelector('canvas')); painters[i][0](c2, w, h, 0); });
   onCleanup(animate((now) => {
+    if (!slides.length) return;
     const el = now - since;
     const p = painters[active];
     const idx = Math.floor(el / 5) % p.length;
@@ -591,6 +640,7 @@ export function newCharacterView(view, ctx, params) {
           <label class="field"><span>${esc(t('create.storyLang'))}</span><select name="lang">${LANGUAGES.map((l) => `<option value="${l.code}" ${l.code === ui ? 'selected' : ''}>${esc(l.native)}</option>`).join('')}</select></label>
           <label class="field"><span>${esc(t('create.style'))}</span><select name="style">${STYLES.map((s) => `<option value="${s}" ${s === 'anime' ? 'selected' : ''}>${esc(t(`style.${s}`))}</option>`).join('')}</select></label>
         </div>
+        ${romanceFields()}
         <button type="button" class="btn" data-act="autofill">✨ ${esc(t('char.autofill'))}</button>
         <div class="details">
           <div class="row">
@@ -632,7 +682,7 @@ export function newCharacterView(view, ctx, params) {
   const ideasBox = form.querySelector('.ideas');
   async function loadIdeas() {
     ideasBox.innerHTML = `<span class="note">${esc(t('ads.loading').replace(/…$/, ''))}…</span>`;
-    try { ideaList = await promptIdeas(f.lang.value, 'character'); } catch (err) { ideaList = []; ctx.showError(form, err); }
+    try { ideaList = await promptIdeas(f.lang.value, 'character', '', romanceValues(form)); } catch (err) { ideaList = []; ctx.showError(form, err); }
     if (!ideaList.length) ideaList = FALLBACK_CHARACTER_IDEAS;
     ideasBox.innerHTML = ideaList.map((x, i) => `<button type="button" class="idea" data-idea="${i}">${esc(x)}</button>`).join('');
     ideasBox.querySelectorAll('[data-idea]').forEach((b) => b.addEventListener('click', () => { f.idea.value = ideaList[Number(b.dataset.idea)]; }));
@@ -648,7 +698,7 @@ export function newCharacterView(view, ctx, params) {
     const btn = e.currentTarget;
     btn.disabled = true;
     const overlay = ctx.showGenerating('romance', f['style'].value, [t('char.making')]);
-    try { fill(await draftCharacter({ idea: f.idea.value, lang: f.lang.value })); } catch (err) { ctx.showError(form, err); }
+    try { fill(await draftCharacter({ idea: f.idea.value, lang: f.lang.value, ...romanceValues(form) })); } catch (err) { ctx.showError(form, err); }
     overlay.close();
     btn.disabled = false;
   });
@@ -661,14 +711,14 @@ export function newCharacterView(view, ctx, params) {
     const overlay = ctx.showGenerating('romance', f['style'].value, [t('char.making'), t('gen.painting'), t('gen.almost')]);
     try {
       let fields;
-      if (mode === 'spark') fields = await draftCharacter({ idea: f.idea.value, lang: f.lang.value });
+      if (mode === 'spark') fields = await draftCharacter({ idea: f.idea.value, lang: f.lang.value, ...romanceValues(form) });
       else {
         fields = Object.fromEntries(FIELD_KEYS.map((k) => [k, f[k].value]));
         fields.gender = f.gender.value;
         fields.category = f.category.value;
         fields.traits = [...form.querySelectorAll('[name=traits]:checked')].map((x) => x.value);
       }
-      const c = await createCharacter({ ...fields, lang: f.lang.value, style: f['style'].value });
+      const c = await createCharacter({ ...fields, ...romanceValues(form), lang: f.lang.value, style: f['style'].value });
       const persona = defaultPersona();
       if (persona) await saveChatSettings(c.id, { persona }).catch(() => {});
       overlay.close();
@@ -709,6 +759,7 @@ export function profileView(view, ctx) {
         <div><strong>${formatNumber(mine.length)}</strong><span>${esc(t('discover.characters'))}</span></div>
         <div><strong>${formatNumber(chats)}</strong><span>${esc(t('nav.chats'))}</span></div>
       </div>
+      ${accountBox()}
       <a class="premium-banner" href="#/premium"><span>♛ ${esc(t('premium.title'))}</span><small class="plan-line">${esc(t('premium.subtitle'))}</small><span aria-hidden="true">›</span></a>
       <div class="panel">
         <label class="field"><span>${esc(t('chat.persona'))}</span><textarea name="persona" rows="2" placeholder="${esc(t('chat.personaHint'))}">${esc(defaultPersona())}</textarea></label>
@@ -730,6 +781,41 @@ export function profileView(view, ctx) {
   getPlan().then((p) => {
     if (p.premium) view.querySelector('.plan-line').textContent = t('premium.active');
   }).catch(() => {});
+  view.querySelector('[data-act=signout]')?.addEventListener('click', async () => { await signOut(); location.hash = '#/welcome'; });
+  view.querySelector('[data-act=unblock]')?.addEventListener('click', (e) => { unblockAll(); e.currentTarget.remove(); });
+  view.querySelector('[data-act=delete]')?.addEventListener('click', async (e) => {
+    if (!confirm(t('me.deleteConfirm'))) return;
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try {
+      await api('/api/account/delete', { method: 'POST', body: {} });
+      await deleteFirebaseUser();
+      try { ['storyverse.prefs', 'storyverse.onboarded', 'storyverse.characters', 'storyverse.seedChats', 'storyverse.mine', 'storyverse.persona', 'storyverse.name'].forEach((k) => localStorage.removeItem(k)); } catch { /* ignore */ }
+      location.hash = '#/welcome';
+    } catch (err) {
+      btn.disabled = false;
+      alert(t(String(err?.code || '').includes('recent-login') ? 'me.deleteRelogin' : 'error.failed'));
+    }
+  });
+  view.querySelector('[data-act=spicy]')?.addEventListener('change', async (e) => {
+    setPrefs({ spicy: e.target.checked });
+    try { await saveProfile(); } catch (err) { console.warn('not saved', err); }
+  });
+}
+
+function accountBox() {
+  const u = currentUser();
+  const p = getPrefs();
+  const adult = isAdultYear(p.birthYear);
+  return `<div class="panel account-box">
+    ${u ? `<p class="acct-line"><strong>@${esc(p.username || '…')}</strong> <span>${esc(u.email || '')}</span></p>`
+      : `<p class="note">${esc(t('me.guest'))}</p>${authConfigured() ? `<div class="actions"><a class="btn primary" href="#/signup">${esc(t('auth.createAccount'))}</a><a class="btn" href="#/login">${esc(t('auth.logIn'))}</a></div>` : ''}`}
+    <div class="actions"><a class="btn" href="#/survey">⚙ ${esc(t('me.editPrefs'))}</a>${u ? `<button class="btn" data-act="signout">${esc(t('auth.signOut'))}</button>` : ''}</div>
+    ${u ? `<button class="link-btn danger" data-act="delete">${esc(t('me.deleteAccount'))}</button>` : ''}
+    ${blockedCount() ? `<button class="link-btn" data-act="unblock">${esc(t('me.unblock', { n: formatNumber(blockedCount()) }))}</button>` : ''}
+    <p class="fine legal-links"><a href="terms.html">${esc(t('me.terms'))}</a> · <a href="privacy.html">${esc(t('auth.privacy'))}</a> · <a href="child-safety.html">${esc(t('me.safety'))}</a> · <a href="mailto:kayaswork@gmail.com">${esc(t('me.help'))}</a></p>
+    ${u && adult ? `<label class="switch-row"><span><strong>🌶 ${esc(t('spicy.title'))}</strong><small>${esc(t('spicy.desc'))}</small></span><input type="checkbox" data-act="spicy" ${p.spicy ? 'checked' : ''}></label>` : ''}
+  </div>`;
 }
 
 // ---------- the + button: what do you want to make? ----------
@@ -740,6 +826,7 @@ export function openCreateSheet() {
     <div class="sheet">
       <h2>${esc(t('createSheet.title'))}</h2>
       <a class="sheet-big" href="#/create"><span class="ico">📖</span><span><strong>${esc(t('feed.story'))}</strong><small>${esc(t('hero.subtitle'))}</small></span><span>＋</span></a>
+      <a class="sheet-big" href="#/drama/new"><span class="ico">🎬</span><span><strong>${esc(t('drama.title'))}</strong><small>${esc(t('drama.newHint'))}</small></span><span>＋</span></a>
       <p class="eyebrow">${esc(t('char.new'))}</p>
       <div class="mode-grid">
         ${['spark', 'quick', 'expert'].map((m) => `<a href="#/character/new?mode=${m}"><strong>${m === 'spark' ? '⚡ ' : m === 'quick' ? '✨ ' : '✍ '}${esc(t(`char.mode.${m}`))}</strong><small>${esc(t(`char.mode.${m}.hint`))}</small></a>`).join('')}

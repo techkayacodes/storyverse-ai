@@ -7,10 +7,11 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/styles.css">
   <style>
-    .doc { max-inline-size: 720px; margin-inline: auto; }
+    .doc { max-inline-size: 720px; margin-inline: auto; padding-block-end: 48px; }
     .doc h2 { margin-block-start: 32px; }
-    .doc p, .doc li { color: #d8d2f2; }
-    .draft { padding: 12px 16px; border-radius: 12px; border: 1px solid #ff7ab6; background: #2a1530; }
+    .doc p, .doc li { color: #d8d2f2; line-height: 1.6; }
+    .doc a { color: #ff9ccc; }
+    .doc nav { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-block-start: 40px; font-size: 0.9rem; }
   </style>
 </head>
 <body>
@@ -18,32 +19,44 @@
     <a class="brand" href="./"><span class="logo" aria-hidden="true">✦</span><span>Storyverse</span></a>
   </header>
   <main class="doc">
-    <!-- DRAFT: review with a lawyer and fill in the contact details before publishing to the app stores.
-         Update this page whenever the app starts collecting new data (accounts, AI backend, analytics). -->
     <h1>Privacy policy</h1>
-    <p class="draft">Draft. Last updated: 30 November 2026.</p>
+    <p>Last updated: 1 December 2026. Storyverse ("we") makes the Storyverse app for Android, iPhone, Windows, Mac, Linux and the web. Contact: <a href="mailto:kayaswork@gmail.com">kayaswork@gmail.com</a>.</p>
 
-    <h2>What Storyverse collects</h2>
-    <p>Storyverse has no sign-in. The phone apps show optional ads that give you extra stories; the website and desktop app have none. Each install gets a random ID (it doesn't contain your name, email or phone details).</p>
+    <h2>What we collect, and why</h2>
     <ul>
-      <li><strong>Story requests.</strong> When you create a story, the idea you type and your chosen language, genre and style are sent to our server, together with your install ID. The server uses AI services to write the story and create its pictures and narration: Google Gemini (text) and Cloudflare Workers AI (pictures and voice). Premium stories may use OpenAI instead of Gemini.</li>
-      <li><strong>Free-tier AI.</strong> Free stories use Google's free Gemini tier. Google may use content sent to its free tier to improve its products. Please don't put private personal information in story ideas.</li>
-      <li><strong>Stories and pictures</strong> are stored on our server (Cloudflare) so they can be shown in the app, and the list of your stories is saved on your device.</li>
-      <li><strong>Usage counts.</strong> We count stories per install ID and per IP address each day, to apply daily limits and prevent abuse.</li>
-      <li><strong>Reports.</strong> If you report a story, we store the story ID, the reason and your install ID so we can review it.</li>
-      <li><strong>Subscriptions.</strong> Purchases are handled by Google Play, the Apple App Store or our web checkout (Stripe), and tracked by RevenueCat using your install ID. We never see your card details.</li>
-      <li><strong>Ads (Android and iPhone apps).</strong> Free users can choose to watch a short ad to get an extra story. Ads are provided by Google AdMob, which may use your device's advertising ID and collect information about your device and how you interact with ads, as described in <a href="https://policies.google.com/technologies/partner-sites">Google's policy</a>. Where the law requires it (for example in the EU), the app asks for your consent first. Premium members see no ads. The website and desktop app show no ads.</li>
-      <li><strong>Read aloud</strong> uses either narration made by our server or your device's built-in voice.</li>
+      <li><strong>Guest ID.</strong> Each install gets a random ID, used to keep your stories, chats and daily limits. It isn't linked to your name.</li>
+      <li><strong>Account (optional).</strong> If you create one: your email address, username, optional name, birth year, and your welcome-survey answers (favourite categories, languages, romance preference, preferred character genders, Spicy on or off). Sign-in is handled by Google Firebase Authentication; we never see your password. If you sign in with Google, Apple or Microsoft, they share your name and email with us. Your birth year is only used to decide whether 18+ features are available and is never shown to anyone.</li>
+      <li><strong>What you create.</strong> Story and drama ideas you type, characters you make, and your chat messages are sent to our server so the AI can write, draw and reply. They're stored on our server (Cloudflare) so you can come back to them.</li>
+      <li><strong>Public posts.</strong> Stories and dramas are shared with the community unless you turn off "Share with the community" before creating them. Public items show your username (or nothing, for guests), and anyone using Storyverse can watch, like and report them. Chats and characters are private.</li>
+      <li><strong>Likes and reports.</strong> We store which items you liked and anything you report, so counts are fair and reports can be reviewed.</li>
+      <li><strong>Usage counts.</strong> We count how many stories and messages each ID and IP address makes per day, to apply daily limits and prevent abuse. IP addresses are not stored with your content.</li>
+      <li><strong>Subscriptions.</strong> Purchases are handled by Google Play, the Apple App Store or our web checkout (Stripe), and tracked by RevenueCat using your ID. We never see your card details.</li>
+      <li><strong>Ads (Android and iPhone only).</strong> Free users can choose to watch a short ad for more stories. Ads come from Google AdMob, which may use your device's advertising ID and collect device and interaction data as described in <a href="https://policies.google.com/technologies/partner-sites">Google's policy</a>. Where the law requires it (for example in the EU and UK) the app asks for consent first. Premium members see no ads; the website and desktop app show none.</li>
     </ul>
 
-    <h2>Deleting your data</h2>
-    <p>Uninstalling the app or clearing site data removes the stories saved on your device. To delete stories stored on our server, contact us with your account code (Premium → Your account code).</p>
+    <h2>AI services we use</h2>
+    <p>To write, draw and voice your stories, the text you type is sent to Google Gemini (text) and Cloudflare Workers AI (pictures and premium narration). Premium text may use OpenAI instead. Free stories use Google's free Gemini tier, and Google may use content sent to its free tier to improve its products, so please don't put private personal information in your ideas or chats.</p>
 
-    <h2>Children</h2>
-    <p>Storyverse is not directed at children under 13 without a parent's involvement.</p>
+    <h2>Who we share data with</h2>
+    <p>Only the services above (Cloudflare, Google, OpenAI, RevenueCat, the app stores), to run the app. We don't sell your data.</p>
 
-    <h2>Contact</h2>
-    <p>Questions or deletion requests: <em>[add a support email address]</em>.</p>
+    <h2>How long we keep it, and deleting it</h2>
+    <ul>
+      <li>Your content is kept until you delete it. You can delete any story or drama you made from its page.</li>
+      <li><strong>Delete your account</strong> in the app under <strong>Me → Delete account</strong>. This deletes your profile, username, and every story, drama, character and chat you made. See <a href="delete-account.html">how to delete your account</a>, including by email.</li>
+      <li>Guests can delete their content item by item, or email us their account code (Premium → Your account code).</li>
+      <li>Daily usage counters are only needed for the day and are overwritten. Server logs are kept for up to 30 days.</li>
+    </ul>
+
+    <h2>Age</h2>
+    <p>Storyverse is for people aged 13 and over (16 and over where local law requires it). Romance stories are kept non-explicit. The optional Spicy mode is only available to signed-in adults (18+) who switch it on, and it never shows explicit content. See our <a href="child-safety.html">child safety standards</a>.</p>
+
+    <h2>Your rights</h2>
+    <p>Depending on where you live (for example under the GDPR or CCPA), you can ask for a copy of your data, ask us to correct or delete it, or object to how we use it. Email <a href="mailto:kayaswork@gmail.com">kayaswork@gmail.com</a> and we'll reply within 30 days.</p>
+
+    <h2>Changes</h2>
+    <p>We'll update this page when the app starts collecting something new, and change the date at the top.</p>
+    <nav><a href="privacy.html">Privacy policy</a><a href="terms.html">Terms of use</a><a href="delete-account.html">Delete your account</a><a href="child-safety.html">Child safety</a><a href="mailto:kayaswork@gmail.com">Contact</a></nav>
   </main>
 </body>
 </html>

@@ -10,19 +10,32 @@ export const platform = isNative ? cap.getPlatform() : isDesktopApp ? 'desktop' 
 // device's own voice engine through the @capacitor-community/text-to-speech plugin.
 const nativeTts = isNative ? cap.registerPlugin('TextToSpeech') : null;
 
-export async function speak(text, langTag) {
+// Resolves when the line has been spoken (or straight away if there's no voice).
+// `opts`: { pitch, rate, voice } where `voice` picks one of the device's voices for the language,
+// so each character in a drama can sound different.
+export async function speak(text, langTag, opts = {}) {
   stopSpeaking();
+  const pitch = opts.pitch ?? 1;
+  const rate = opts.rate ?? 1;
   if (nativeTts) {
-    try { await nativeTts.speak({ text, lang: langTag, rate: 1.0 }); } catch (err) { console.warn('TTS unavailable for', langTag, err); }
+    try { await nativeTts.speak({ text, lang: langTag, rate, pitch }); } catch (err) { console.warn('TTS unavailable for', langTag, err); }
     return;
   }
   if (!window.speechSynthesis) return;
   const u = new SpeechSynthesisUtterance(text);
   u.lang = langTag;
+  u.pitch = pitch;
+  u.rate = rate;
   const base = langTag.split('-')[0];
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(base));
-  if (voice) u.voice = voice;
-  speechSynthesis.speak(u);
+  const voices = speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().startsWith(base));
+  if (voices.length) u.voice = voices[(opts.voice || 0) % voices.length];
+  await new Promise((resolve) => {
+    u.onend = resolve;
+    u.onerror = resolve;
+    speechSynthesis.speak(u);
+    // Some browsers never fire onend; don't wait forever.
+    setTimeout(resolve, 2000 + text.length * 120);
+  });
 }
 
 export function stopSpeaking() {

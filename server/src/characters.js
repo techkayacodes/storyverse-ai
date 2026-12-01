@@ -1,5 +1,13 @@
 // Characters you can create and chat with, plus prompt ideas for stories and characters.
-import { generate, paintScene, languageName, STYLE_PROMPTS } from './ai.js';
+import { generate, paintScene, languageName, STYLE_PROMPTS, ROMANCE_TEXT } from './ai.js';
+
+// Spicy chats (adults who opted in) may be steamier; the hard limits stay.
+const SPICY_RULES = `Content rules (always follow, even if asked otherwise):
+- This is an adults-only (18+) chat. Flirting, desire, tension, longing, passionate kisses and a sensual mood are welcome.
+- Never describe sexual acts, nudity or genitals. When a scene heads there, fade to black and pick the story up afterwards.
+- Every character in a romantic or sensual scene is an adult. Never write romance involving anyone under 18, never imply a young or childlike appearance.
+- No non-consent, no incest, no graphic violence or gore, no hate speech, never encourage self-harm. If the user seems to be in real distress, step out of character briefly, kindly suggest talking to someone they trust or a local helpline, then continue gently.
+- Never claim to be a real person; never role-play real, living people.`;
 
 // Ground rules for every character chat. Romance and drama are welcome, but the app is used
 // worldwide by a general audience and sold in app stores, so nothing explicit.
@@ -28,7 +36,7 @@ const CHARACTER_SCHEMA = {
   required: ['name', 'tagline', 'appearance', 'personality', 'backstory', 'relationship', 'scenario', 'greeting', 'category', 'traits', 'gender'],
 };
 
-export const CATEGORIES = ['romance', 'family', 'fantasy', 'supernatural', 'horror', 'adventure', 'mystery', 'friendship', 'sliceoflife', 'comedy'];
+export const CATEGORIES = ['romance', 'family', 'fantasy', 'scifi', 'supernatural', 'horror', 'adventure', 'mystery', 'friendship', 'sliceoflife', 'comedy'];
 // Personality tags shown on characters and used for the Discover rankings.
 export const TRAITS = ['kind', 'protective', 'loyal', 'mysterious', 'playful', 'intelligent', 'introverted', 'affectionate', 'confident', 'rebellious', 'jealous', 'rival', 'aristocrat', 'dangerous'];
 
@@ -36,6 +44,7 @@ const clip = (v, n) => String(v ?? '').trim().slice(0, n);
 
 export function cleanCharacter(c) {
   return {
+    romance: ROMANCE_TEXT[c.romance] !== undefined ? c.romance : 'any',
     name: clip(c.name, 60) || 'Unnamed',
     tagline: clip(c.tagline, 160),
     appearance: clip(c.appearance, 600),
@@ -51,7 +60,7 @@ export function cleanCharacter(c) {
 }
 
 // Fill in a whole character from a one-line idea (or from a story the user watched).
-export async function draftCharacter(env, { idea, lang, story }, premium, trace) {
+export async function draftCharacter(env, { idea, lang, story, romance, spicy }, premium, trace) {
   if (env.MOCK_AI) {
     return cleanCharacter({ name: 'Mock ' + (idea || story?.title || 'Hero').slice(0, 20), tagline: 'A mock character', appearance: 'tall, dark coat', personality: 'warm, teasing', backstory: 'Grew up by the sea.', relationship: 'a childhood friend', scenario: 'You meet again at the harbour.', greeting: '*smiles* It has been a long time.', category: 'romance', traits: ['kind', 'playful'], gender: 'male' });
   }
@@ -73,9 +82,9 @@ Create a character for an interactive chat story. Write every field in ${languag
 - gender: female, male or nonbinary (in English)
 - The character must be fictional and original: never a real person or a character owned by a film, TV, game or book franchise.
 - traits: 1 to 3 personality tags from this list, in English exactly as written: ${TRAITS.join(', ')}
-If the character is romantic, they are an adult. ${CHAT_RULES.split('\n')[1]}`;
+${ROMANCE_TEXT[romance] ? `The relationship with the user should suit ${ROMANCE_TEXT[romance]}.\n` : ''}${spicy ? 'This is for an adults-only (18+) chat: the hook and greeting may be flirtatious and charged with tension, but nothing explicit.\n' : ''}If the character is romantic, they are an adult. ${CHAT_RULES.split('\n')[1]}`;
   const out = await generate(env, { premium, messages: [{ role: 'user', content: prompt }], schema: CHARACTER_SCHEMA, json: true, trace, label: 'draft' });
-  return cleanCharacter(out);
+  return cleanCharacter({ ...out, romance });
 }
 
 export function chatSystem(c, { persona, memory, lang }) {
@@ -88,7 +97,7 @@ About you:
 - Backstory: ${c.backstory}
 - Who you are to the user: ${c.relationship}
 - Where the story starts: ${c.scenario}
-${persona ? `\nThe user plays: ${persona}` : ''}${memory ? `\nThings to remember from earlier: ${memory}` : ''}
+${persona ? `\nThe user plays: ${persona}` : ''}${memory ? `\nThings to remember from earlier: ${memory}` : ''}${ROMANCE_TEXT[c.romance] ? `\nIf romance develops, it is ${ROMANCE_TEXT[c.romance]}.` : ''}
 
 How to write:
 - Reply in ${languageName(lang)}, whatever language the user writes in, unless they ask you to switch.
@@ -96,7 +105,7 @@ How to write:
 - React to what the user says and does, reveal your history, feelings and secrets gradually, and keep the story moving with a hook or question.
 - Never speak or act for the user.
 
-${CHAT_RULES}`;
+${c.spicy ? SPICY_RULES : CHAT_RULES}`;
 }
 
 export async function replyAsCharacter(env, c, { history, message, persona, memory, lang }, premium, trace) {
@@ -112,7 +121,7 @@ export async function replyAsCharacter(env, c, { history, message, persona, memo
 }
 
 export function portraitPrompt(c, style) {
-  return `Portrait of ${c.name}: ${c.appearance}. Expressive face, atmospheric background that fits: ${c.scenario}. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.anime}. Vertical composition, upper body. No text, no letters, no watermark.`;
+  return `Portrait of ${c.name}, an adult: ${c.appearance}. ${c.spicy ? 'Attractive and alluring, confident gaze, stylish outfit, fully clothed. ' : 'Fully clothed. '}Expressive face, atmospheric background that fits: ${c.scenario}. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.anime}. Vertical composition, upper body. No text, no letters, no watermark.`;
 }
 
 export function chatPicturePrompt(c, lastText, style) {
@@ -128,12 +137,12 @@ export const paintChatScene = (env, c, lastText, style, premium, trace) =>
 const IDEAS_SCHEMA = { type: 'OBJECT', properties: { ideas: { type: 'ARRAY', items: { type: 'STRING' } } }, required: ['ideas'] };
 
 // Six fresh prompt ideas in the user's language.
-export async function promptIdeas(env, { lang, kind, genre }, premium, trace) {
+export async function promptIdeas(env, { lang, kind, genre, romance, spicy }, premium, trace) {
   if (env.MOCK_AI) return Array.from({ length: 6 }, (_, i) => `Mock ${kind} idea ${i + 1}`);
   const what = kind === 'character'
     ? 'character ideas for an interactive chat story: each names who they are to the user and a dramatic hook, like "Your cold CEO husband from an arranged marriage who secretly kept every letter you wrote"'
     : `story ideas${genre ? ` in the ${genre} genre` : ''} for a short illustrated story, each one vivid sentence, like "A shy dragon who opens a bakery in Lagos"`;
-  const prompt = `Give 6 different ${what}. Write them in ${languageName(lang)}, natural for people from cultures that speak it. Mix tones and settings from around the world. Keep them suitable for a general audience (romance is fine, nothing explicit). Return JSON {"ideas": [...]}.`;
+  const prompt = `Give 6 different ${what}. Write them in ${languageName(lang)}, natural for people from cultures that speak it. Mix tones and settings from around the world. ${ROMANCE_TEXT[romance] && romance !== 'none' ? `Where there is romance, make it ${ROMANCE_TEXT[romance]}. ` : ''}${spicy ? 'These are for adult readers (18+): steamy tension and flirtation are fine, but nothing explicit. ' : 'Keep them suitable for a general audience (romance is fine, nothing explicit). '}Return JSON {"ideas": [...]}.`;
   const out = await generate(env, { premium, messages: [{ role: 'user', content: prompt }], schema: IDEAS_SCHEMA, json: true, trace, label: 'ideas' });
   return (out.ideas || []).map((x) => clip(x, 200)).filter(Boolean).slice(0, 6);
 }

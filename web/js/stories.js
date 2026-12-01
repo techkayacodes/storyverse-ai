@@ -4,7 +4,7 @@
 
 export const SAMPLE_STORIES = [
   {
-    id: 'faro', prompt: 'A lighthouse that dreams of seeing the world', lang: 'es', genre: 'fantasy', style: 'watercolor', author: 'Lucía M.', likes: 1284,
+    id: 'faro', romance: 'none', prompt: 'A lighthouse that dreams of seeing the world', lang: 'es', genre: 'fantasy', style: 'watercolor', author: 'Lucía M.', likes: 1284,
     title: 'El faro que soñaba', titleEn: 'The Lighthouse That Dreamed',
     scenes: [
       { text: 'En una isla sin nombre, un viejo faro soñaba con ver el mundo más allá del mar.', en: 'On a nameless island, an old lighthouse dreamed of seeing the world beyond the sea.' },
@@ -68,7 +68,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'bus', prompt: 'Two strangers on the last night bus in Seoul', lang: 'ko', genre: 'romance', style: 'anime', author: '지민', likes: 2655,
+    id: 'bus', romance: 'mf', prompt: 'Two strangers on the last night bus in Seoul', lang: 'ko', genre: 'romance', style: 'anime', author: '지민', likes: 2655,
     title: '서울의 마지막 버스', titleEn: 'The Last Bus in Seoul',
     scenes: [
       { text: '매일 밤 11시 40분, 같은 버스, 같은 자리. 그녀는 늘 창밖의 한강을 바라봤다.', en: 'Every night at 11:40, the same bus, the same seat. She always watched the Han River outside the window.' },

@@ -1,0 +1,12 @@
+# Response headers for the website (Cloudflare). The desktop and phone apps ignore this file.
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+  X-Frame-Options: SAMEORIGIN
+/sw.js
+  Cache-Control: no-cache
+/js/*
+  Cache-Control: no-cache
+/locales/*
+  Cache-Control: no-cache

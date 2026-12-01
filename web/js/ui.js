@@ -3,6 +3,8 @@
 import { buildScene, drawScene, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
 import { stopSpeaking } from './platform.js';
+import { communityItems } from './community.js';
+import { SAMPLE_DRAMAS } from './dramas.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -28,7 +30,13 @@ export function loadMine() {
 export function saveMine(list) {
   try { localStorage.setItem(MINE_KEY, JSON.stringify(list)); } catch { /* storage full or blocked */ }
 }
-export const allStories = () => [...loadMine(), ...SAMPLE_STORIES];
+// Your own, then the community's, then the built-in samples (each only once).
+export function allStories() {
+  const seen = new Set();
+  return [...loadMine(), ...communityItems(), ...SAMPLE_DRAMAS, ...SAMPLE_STORIES].filter((s) => s?.scenes?.length && !seen.has(s.id) && seen.add(s.id));
+}
+// Where a story or drama opens.
+export const hrefFor = (s) => (s.kind === 'drama' ? `#/drama/${encodeURIComponent(s.id)}` : `#/story/${encodeURIComponent(s.id)}`);
 export const findStory = (id) => allStories().find((s) => s.id === id);
 
 // ---------- animation: one loop drives whatever is currently playing ----------

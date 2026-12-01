@@ -1,0 +1,80 @@
+# Publishes the website (the web/ folder) to Cloudflare on pushes to main, or by hand
+# (Actions > Website > Run workflow), then checks the live site in a real browser.
+name: Website
+
+on:
+  push:
+    branches: [main]
+    paths: ['web/**', 'site/**', '.github/workflows/web.yml']
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04   # the test browser supports this Ubuntu release
+    env:
+      HAS_CLOUDFLARE: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Publish
+        if: env.HAS_CLOUDFLARE == 'true'
+        working-directory: site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.169.1 deploy
+      - name: Find the address
+        if: env.HAS_CLOUDFLARE == 'true'
+        id: addr
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          sub=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>console.log(JSON.parse(s).result?.subdomain||""))')
+          echo "url=https://storyverse.$sub.workers.dev" >> "$GITHUB_OUTPUT"
+          echo "Website: https://storyverse.$sub.workers.dev"
+      - name: Check the live website in a browser
+        if: env.HAS_CLOUDFLARE == 'true'
+        env:
+          SITE: ${{ steps.addr.outputs.url }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.57.0 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          sleep 10
+          cat > check.cjs <<'JS'
+          const { chromium, devices } = require('playwright');
+          (async () => {
+            const b = await chromium.launch();
+            const ctx = await b.newContext({ ...devices['Pixel 7'] });
+            await ctx.addInitScript(() => { localStorage.setItem('storyverse.onboarded', 'true'); });
+            const p = await ctx.newPage();
+            const errors = [];
+            p.on('pageerror', (e) => errors.push(e.message));
+            for (const page of ['privacy.html', 'terms.html', 'delete-account.html', 'child-safety.html']) {
+              const r = await p.goto(`${process.env.SITE}/${page}`);
+              console.log(page, r.status());
+              if (r.status() !== 200) process.exitCode = 1;
+            }
+            await p.goto(`${process.env.SITE}/#/`);
+            await p.waitForTimeout(4000);
+            console.log('Discover cards:', await p.locator('.card').count(), '| dramas:', await p.locator('.drama-row .card').count());
+            await p.goto(`${process.env.SITE}/#/drama/drama-tidewater`);
+            await p.waitForTimeout(1500);
+            console.log('Drama subtitle:', await p.textContent('.subs .line'));
+            await p.goto(`${process.env.SITE}/#/welcome`);
+            await p.waitForTimeout(1500);
+            console.log('Sign-in buttons:', await p.locator('[data-provider], .social button, button:has-text("Google")').count());
+            await p.screenshot({ path: 'welcome.png' });
+            if (errors.length) { console.log('Errors:', errors); process.exitCode = 1; }
+            await b.close();
+          })();
+          JS
+          node check.cjs
+      - uses: actions/upload-artifact@v4
+        if: always() && env.HAS_CLOUDFLARE == 'true'
+        with:
+          name: live-site
+          path: ${{ runner.temp }}/pw/welcome.png

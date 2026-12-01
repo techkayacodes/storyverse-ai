@@ -72,6 +72,7 @@ docs/                product spec, AI pipeline, localization, releasing
 - [Adding and reviewing languages](LOCALIZATION.md)
 - [Building and releasing: desktop, Google Play, App Store](RELEASING.md)
 - [Turning on real AI and Premium subscriptions](BACKEND_SETUP.md)
+- [Turning on accounts (Firebase)](ACCOUNTS.md)
 
 ## Protecting the main branch
 
