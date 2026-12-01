@@ -6,10 +6,11 @@ import { DurableObject } from 'cloudflare:workers';
 // a short-lived cache of whether the user is subscribed.
 export class UserState extends DurableObject {
   // Take one story from today's allowance. Returns { ok, used, limit }.
-  async consume(day, limit) {
-    const used = (await this.ctx.storage.get(`used:${day}`)) || 0;
+  // `kind` keeps separate counters: 'used' for stories, 'msg' for chat messages.
+  async consume(day, limit, kind = 'used') {
+    const used = (await this.ctx.storage.get(`${kind}:${day}`)) || 0;
     if (used >= limit) return { ok: false, used, limit };
-    await this.ctx.storage.put(`used:${day}`, used + 1);
+    await this.ctx.storage.put(`${kind}:${day}`, used + 1);
     return { ok: true, used: used + 1, limit };
   }
 
@@ -36,13 +37,13 @@ export class UserState extends DurableObject {
   }
 
   // Give a story back when generation failed, so users aren't charged for errors.
-  async refund(day) {
-    const used = (await this.ctx.storage.get(`used:${day}`)) || 0;
-    if (used > 0) await this.ctx.storage.put(`used:${day}`, used - 1);
+  async refund(day, kind = 'used') {
+    const used = (await this.ctx.storage.get(`${kind}:${day}`)) || 0;
+    if (used > 0) await this.ctx.storage.put(`${kind}:${day}`, used - 1);
   }
 
-  async used(day) {
-    return (await this.ctx.storage.get(`used:${day}`)) || 0;
+  async used(day, kind = 'used') {
+    return (await this.ctx.storage.get(`${kind}:${day}`)) || 0;
   }
 
   async getPremium(maxAgeMs) {
@@ -80,5 +81,20 @@ export class StoryStore extends DurableObject {
 
   async getMedia(name) {
     return this.ctx.storage.get(`media:${name}`);
+  }
+
+  // Characters reuse this storage (their IDs start with "c-"): the character is kept as the
+  // "story", plus the chat history and the user's chat settings.
+  async getChat() {
+    return (await this.ctx.storage.get('chat')) || { messages: [], persona: '', memory: '' };
+  }
+
+  async saveChat(chat) {
+    chat.messages = chat.messages.slice(-200);
+    await this.ctx.storage.put('chat', chat);
+  }
+
+  async putMedia(name, type, data) {
+    await this.ctx.storage.put(`media:${name}`, { type, data });
   }
 }

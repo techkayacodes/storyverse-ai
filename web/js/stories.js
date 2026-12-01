@@ -4,7 +4,7 @@
 
 export const SAMPLE_STORIES = [
   {
-    id: 'faro', lang: 'es', genre: 'fantasy', style: 'watercolor', author: 'Lucía M.', likes: 1284,
+    id: 'faro', prompt: 'A lighthouse that dreams of seeing the world', lang: 'es', genre: 'fantasy', style: 'watercolor', author: 'Lucía M.', likes: 1284,
     title: 'El faro que soñaba', titleEn: 'The Lighthouse That Dreamed',
     scenes: [
       { text: 'En una isla sin nombre, un viejo faro soñaba con ver el mundo más allá del mar.', en: 'On a nameless island, an old lighthouse dreamed of seeing the world beyond the sea.' },
@@ -13,7 +13,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'tsuki', lang: 'ja', genre: 'fantasy', style: 'anime', author: 'Haruto S.', likes: 2310,
+    id: 'tsuki', prompt: 'A library on the moon that keeps forgotten stories', lang: 'ja', genre: 'fantasy', style: 'anime', author: 'Haruto S.', likes: 2310,
     title: '月の図書館', titleEn: 'The Library on the Moon',
     scenes: [
       { text: '満月の夜だけ、空に階段があらわれる。その先には、忘れられた物語をしまう図書館がある。', en: 'Only on full-moon nights, a staircase appears in the sky. At the top is a library that keeps forgotten stories.' },
@@ -22,7 +22,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'najm', lang: 'ar', genre: 'adventure', style: 'cinematic', author: 'Yousef A.', likes: 1876,
+    id: 'najm', prompt: 'A girl in the desert who plants a star', lang: 'ar', genre: 'adventure', style: 'cinematic', author: 'Yousef A.', likes: 1876,
     title: 'حديقة النجوم', titleEn: 'The Garden of Stars',
     scenes: [
       { text: 'في قلب الصحراء، أخبر الجدّ حفيدته أن النجوم تُزرع كما تُزرع النخيل.', en: 'In the heart of the desert, a grandfather told his granddaughter that stars are planted like palm trees.' },
@@ -31,7 +31,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'baarish', lang: 'hi', genre: 'comedy', style: 'storybook', author: 'Ananya R.', likes: 964,
+    id: 'baarish', prompt: 'An umbrella in Mumbai that wants to fly', lang: 'hi', genre: 'comedy', style: 'storybook', author: 'Ananya R.', likes: 964,
     title: 'बारिश का जादू', titleEn: 'The Magic of the Rain',
     scenes: [
       { text: 'मुंबई की एक गली में, चिंटू का छाता अचानक बोल पड़ा: "आज मैं उड़ना चाहता हूँ!"', en: 'In a Mumbai lane, Chintu\'s umbrella suddenly spoke: "Today I want to fly!"' },
@@ -40,7 +40,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'europa', lang: 'en', genre: 'scifi', style: 'cinematic', author: 'Maya K.', likes: 3021,
+    id: 'europa', prompt: 'A probe under the ice of Europa hears a song', lang: 'en', genre: 'scifi', style: 'cinematic', author: 'Maya K.', likes: 3021,
     title: 'Signal from Europa', titleEn: 'Signal from Europa',
     scenes: [
       { text: 'Under forty kilometres of ice, the probe heard something no one expected: a song.' },
@@ -50,7 +50,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'gato', lang: 'pt', genre: 'mystery', style: 'storybook', author: 'João P.', likes: 1450,
+    id: 'gato', prompt: 'A cat detective in Lisbon solves the case of the missing pastries', lang: 'pt', genre: 'mystery', style: 'storybook', author: 'João P.', likes: 1450,
     title: 'O Gato Detetive de Lisboa', titleEn: 'The Detective Cat of Lisbon',
     scenes: [
       { text: 'Quando os pastéis de nata começaram a desaparecer da padaria, o gato Bolota assumiu o caso.', en: 'When the custard tarts began vanishing from the bakery, Bolota the cat took the case.' },
@@ -59,7 +59,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'simba', lang: 'sw', genre: 'adventure', style: 'watercolor', author: 'Amani W.', likes: 1102,
+    id: 'simba', prompt: 'A young lion who tries to reach the moon from Kilimanjaro', lang: 'sw', genre: 'adventure', style: 'watercolor', author: 'Amani W.', likes: 1102,
     title: 'Simba na Mwezi', titleEn: 'The Lion and the Moon',
     scenes: [
       { text: 'Simba mdogo aliamini kwamba angeweza kuufikia mwezi kutoka juu ya Mlima Kilimanjaro.', en: 'A young lion believed he could reach the moon from the top of Mount Kilimanjaro.' },
@@ -68,7 +68,7 @@ export const SAMPLE_STORIES = [
     ],
   },
   {
-    id: 'bus', lang: 'ko', genre: 'romance', style: 'anime', author: '지민', likes: 2655,
+    id: 'bus', prompt: 'Two strangers on the last night bus in Seoul', lang: 'ko', genre: 'romance', style: 'anime', author: '지민', likes: 2655,
     title: '서울의 마지막 버스', titleEn: 'The Last Bus in Seoul',
     scenes: [
       { text: '매일 밤 11시 40분, 같은 버스, 같은 자리. 그녀는 늘 창밖의 한강을 바라봤다.', en: 'Every night at 11:40, the same bus, the same seat. She always watched the Han River outside the window.' },

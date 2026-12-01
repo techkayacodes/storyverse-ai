@@ -83,3 +83,14 @@ jobs:
           '
           img=$(node -e 'const s=require("./story.json").story;console.log(s.scenes.find(x=>x.image)?.image||"")')
           if [ -n "$img" ]; then curl -s -o pic.jpg -w "First picture: HTTP %{http_code}, %{size_download} bytes, %{content_type}\n" "$img"; fi
+          # A character: draft from one line, create it (portrait), then one chat message.
+          U="X-User-Id: sv-ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}-c"
+          curl -s -X POST "$base/api/characters/draft" -H 'Content-Type: application/json' -H "$U" \
+            -d '{"idea":"a retired sea captain who runs a lighthouse cafe and hides a love letter he never sent","lang":"en"}' -o draft.json -w 'Draft: HTTP %{http_code} in %{time_total}s\n'
+          node -e 'const d=require("./draft.json"); if(!d.character){console.log(JSON.stringify(d));process.exit(1)} const c=d.character; console.log("Character:", c.name, "|", c.tagline, "|", c.category, c.traits.join(","), c.gender); require("fs").writeFileSync("char-in.json", JSON.stringify({...c, lang:"en", style:"anime"}))'
+          curl -s -X POST "$base/api/characters" -H 'Content-Type: application/json' -H "$U" -d @char-in.json -o char.json -w 'Create: HTTP %{http_code} in %{time_total}s\n'
+          cid=$(node -e 'console.log(require("./char.json").character?.id||"")')
+          node -e 'const c=require("./char.json").character; console.log("Portrait:", !!(c&&c.image))'
+          curl -s -X POST "$base/api/characters/$cid/chat" -H 'Content-Type: application/json' -H "$U" -H 'X-Debug: 1' \
+            -d '{"message":"Hello captain, is the cafe still open?"}' -o reply.json -w 'Chat: HTTP %{http_code} in %{time_total}s\n'
+          node -e 'const r=require("./reply.json"); (r.debug||[]).forEach(m=>console.log(`  step ${m.name}: ${m.ms} ms ${m.ok?"ok":"FAILED "+(m.err||"")}`)); console.log("Reply:", String(r.reply||JSON.stringify(r)).slice(0,400))'
