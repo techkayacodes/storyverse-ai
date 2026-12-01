@@ -12,9 +12,10 @@
 - ✅ Automatic tests on every push: API (33 checks) and the app in a real browser on 5 screen sizes
 - ✅ Daily limits and a global cap so the free AI quota can't run out mid-day
 
-## 1. Turn on sign-in (10 minutes)
-- ☐ Send the Firebase web config (Firebase console → ⚙ Project settings → Your apps → Storyverse web → Config).
-- ☐ Firebase → Authentication → Settings → **Authorized domains** → Add domain: `storyverse.kayaswork.workers.dev`.
+## 1. Turn on sign-in
+- ✅ Firebase project `storyverse-c732e` connected (email/password and Google).
+- ☐ Firebase → Authentication → Settings → **Authorized domains** → **Add domain**: `storyverse.kayaswork.workers.dev` (needed for "Continue with Google" on the website).
+- ☐ Later: Microsoft and Apple sign-in ([ACCOUNTS.md](../ACCOUNTS.md), parts 2 and 3). Apple is required before the iPhone app.
 
 ## 2. Put the website live (automatic)
 - ☐ Merge the pull request. The **Website** workflow publishes https://storyverse.kayaswork.workers.dev and checks it in a browser. The **API** workflow updates the server.

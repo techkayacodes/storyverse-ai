@@ -70,7 +70,7 @@ TTS_PREMIUM_ONLY = "1"
 
 # Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
 # Leave empty until accounts are set up; the app then works with guest accounts only.
-FIREBASE_PROJECT_ID = ""
+FIREBASE_PROJECT_ID = "storyverse-c732e"
 
 # RevenueCat entitlement identifier that means "premium".
 PREMIUM_ENTITLEMENT = "premium"

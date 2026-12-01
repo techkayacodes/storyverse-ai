@@ -25,13 +25,14 @@ export const CONFIG = {
   // Web app > SDK setup and configuration). These are public values, not secrets.
   // Leave apiKey empty to run with guest accounts only.
   firebase: {
-    apiKey: '',
-    authDomain: '',      // your-project.firebaseapp.com
-    projectId: '',
-    appId: '',
+    apiKey: 'AIzaSyDX6QXk6ZGxx50QBVStYf7cuzBdlaU1P2I',
+    authDomain: 'storyverse-c732e.firebaseapp.com',
+    projectId: 'storyverse-c732e',
+    appId: '1:807581963618:web:23535768d509a6e8bac83b',
   },
   // Which "Continue with…" buttons to show (each must be enabled in Firebase > Authentication).
-  socialSignIn: ['google', 'apple', 'microsoft'],
+  // Add 'microsoft' and 'apple' once they're set up (docs/ACCOUNTS.md, parts 2 and 3).
+  socialSignIn: ['google'],
 
   // Where people manage or cancel a web subscription (RevenueCat customer portal link, optional).
   webManageLink: '',
