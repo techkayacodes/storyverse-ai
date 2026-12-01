@@ -70,7 +70,7 @@ jobs:
           sleep 5
           curl -sf "$base/api/health"; echo
           curl -s -X POST "$base/api/stories" -H 'Content-Type: application/json' -H "X-User-Id: sv-ci-smoke-${{ github.run_id }}-${{ github.run_attempt }}" -H 'X-Debug: 1' \
-            -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3}' \
+            -d '{"prompt":"a curious fox who learns to paint the sunrise","lang":"es","genre":"adventure","style":"watercolor","scenes":3,"public":false}' \
             -D headers.txt -o story.json -w 'HTTP %{http_code} in %{time_total}s\n'
           echo "Step timings:"; grep -i '^server-timing' headers.txt | sed 's/^[^:]*: //' | tr ',' '\n' | sed 's/^ */  /'
           node -e '
@@ -94,3 +94,21 @@ jobs:
           curl -s -X POST "$base/api/characters/$cid/chat" -H 'Content-Type: application/json' -H "$U" -H 'X-Debug: 1' \
             -d '{"message":"Hello captain, is the cafe still open?"}' -o reply.json -w 'Chat: HTTP %{http_code} in %{time_total}s\n'
           node -e 'const r=require("./reply.json"); (r.debug||[]).forEach(m=>console.log(`  step ${m.name}: ${m.ms} ms ${m.ok?"ok":"FAILED "+(m.err||"")}`)); console.log("Reply:", String(r.reply||JSON.stringify(r)).slice(0,400))'
+          # An AI drama (private, so it doesn't appear in the community feed): cast, plan and episode 1.
+          curl -s -X POST "$base/api/dramas" -H 'Content-Type: application/json' -H "$U" -H 'X-Debug: 1' \
+            -d '{"prompt":"twin sisters swap lives for a week and one does not want to swap back","lang":"en","genre":"family","style":"cinematic","public":false}' -o drama.json -w 'Drama: HTTP %{http_code} in %{time_total}s\n'
+          node -e '
+            const r = require("./drama.json");
+            (r.debug || []).forEach((m) => console.log(`  step ${m.name}: ${m.ms} ms ${m.ok ? "ok" : "FAILED " + (m.err || "")}`));
+            const d = r.drama;
+            if (!d) { console.log("No drama:", JSON.stringify(r)); process.exit(1); }
+            console.log("Drama:", d.title, "|", d.logline);
+            console.log("Cast:", d.cast.map((c) => `${c.name} (${c.gender}, ${c.role})`).join("; "));
+            console.log("Plan:", d.plan.map((p) => p.title).join(" / "));
+            d.episodes[0].scenes.forEach((s, i) => console.log(`Scene ${i + 1}: image=${!!s.image} | ` + s.lines.map((l) => `${l.who}: ${l.text}`).join(" / ")));
+          '
+          did=$(node -e 'console.log(require("./drama.json").drama?.id||"")')
+          curl -s -X POST "$base/api/dramas/$did/next" -H 'Content-Type: application/json' -H "$U" -d '{}' -o ep2.json -w 'Episode 2: HTTP %{http_code} in %{time_total}s\n'
+          node -e 'const e=require("./ep2.json").episode; if(!e){console.log(JSON.stringify(require("./ep2.json")));process.exit(1)} console.log("EP", e.n, e.title, "|", e.scenes[0].lines.map((l)=>`${l.who}: ${l.text}`).join(" / "))'
+          curl -s -X POST "$base/api/items/$did/delete" -H 'Content-Type: application/json' -H "$U" -d '{}' -w 'Cleanup: HTTP %{http_code}\n' -o /dev/null
+          curl -s "$base/api/feed?langs=en" -H "$U" -o feed.json -w 'Feed: HTTP %{http_code}\n'

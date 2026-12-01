@@ -96,6 +96,108 @@ export class UserState extends DurableObject {
   async listReports() {
     return (await this.ctx.storage.get('reports')) || [];
   }
+
+  // What this user made (stories, dramas, characters), so deleting an account can remove it all.
+  async addOwned(id) {
+    await this.ctx.storage.put(`owned:${id}`, Date.now());
+  }
+
+  async removeOwned(id) {
+    await this.ctx.storage.delete(`owned:${id}`);
+  }
+
+  async listOwned() {
+    return [...(await this.ctx.storage.list({ prefix: 'owned:' })).keys()].map((k) => k.slice(6));
+  }
+
+  // Likes: true when the like changed (so a double tap can't count twice).
+  async setLike(id, on) {
+    const had = !!(await this.ctx.storage.get(`like:${id}`));
+    if (had === on) return false;
+    if (on) await this.ctx.storage.put(`like:${id}`, 1); else await this.ctx.storage.delete(`like:${id}`);
+    return true;
+  }
+
+  async likedOf(ids) {
+    const out = [];
+    for (const id of ids) if (await this.ctx.storage.get(`like:${id}`)) out.push(id);
+    return out;
+  }
+
+  // ---- the single "__feed__" instance: the public community feed ----
+  // item:<id> holds a summary of the story or drama; t:<time>:<id> keeps them in order.
+  async feedAdd(item) {
+    await this.ctx.storage.put(`item:${item.id}`, { ...item, likes: item.likes || 0, reports: [] });
+    await this.ctx.storage.put(`t:${String(item.createdAt).padStart(15, '0')}:${item.id}`, item.id);
+    // Keep the newest 5000.
+    const old = await this.ctx.storage.list({ prefix: 't:', limit: 50 });
+    const total = (await this.ctx.storage.get('count')) || 0;
+    await this.ctx.storage.put('count', total + 1);
+    if (total + 1 > 5000) {
+      for (const [k, id] of old) { await this.ctx.storage.delete(k); await this.ctx.storage.delete(`item:${id}`); }
+      await this.ctx.storage.put('count', total + 1 - old.size);
+    }
+  }
+
+  async feedUpdate(id, patch) {
+    const item = await this.ctx.storage.get(`item:${id}`);
+    if (!item) return false;
+    await this.ctx.storage.put(`item:${id}`, { ...item, ...patch });
+    return true;
+  }
+
+  // Newest first. `before` is a createdAt timestamp for paging.
+  async feedList({ limit = 60, before = 0, scan = 400 } = {}) {
+    const opts = { prefix: 't:', reverse: true, limit: scan };
+    if (before) opts.end = `t:${String(before).padStart(15, '0')}`;
+    const ids = [...(await this.ctx.storage.list(opts)).values()];
+    const items = [];
+    for (const id of ids) {
+      const item = await this.ctx.storage.get(`item:${id}`);
+      if (item && !item.hidden) items.push(item);
+    }
+    return items;
+  }
+
+  async feedGet(id) {
+    return (await this.ctx.storage.get(`item:${id}`)) || null;
+  }
+
+  async feedLike(id, delta) {
+    const item = await this.ctx.storage.get(`item:${id}`);
+    if (!item) return 0;
+    item.likes = Math.max(0, (item.likes || 0) + delta);
+    await this.ctx.storage.put(`item:${id}`, item);
+    return item.likes;
+  }
+
+  // Hidden from the feed after `limit` different people report it, until a moderator looks.
+  async feedReport(id, by, limit = 3) {
+    const item = await this.ctx.storage.get(`item:${id}`);
+    if (!item) return false;
+    item.reports = [...new Set([...(item.reports || []), by])].slice(0, 50);
+    if (item.reports.length >= limit) item.hidden = true;
+    await this.ctx.storage.put(`item:${id}`, item);
+    return !!item.hidden;
+  }
+
+  async feedRemove(id) {
+    const item = await this.ctx.storage.get(`item:${id}`);
+    if (!item) return false;
+    await this.ctx.storage.delete(`item:${id}`);
+    await this.ctx.storage.delete(`t:${String(item.createdAt).padStart(15, '0')}:${id}`);
+    await this.ctx.storage.put('count', Math.max(0, ((await this.ctx.storage.get('count')) || 1) - 1));
+    return true;
+  }
+
+  async feedRestore(id) {
+    const item = await this.ctx.storage.get(`item:${id}`);
+    if (!item) return false;
+    item.hidden = false;
+    item.reports = [];
+    await this.ctx.storage.put(`item:${id}`, item);
+    return true;
+  }
 }
 
 // One per story: the story itself and its pictures and narration.
@@ -135,5 +237,9 @@ export class StoryStore extends DurableObject {
 
   async putMedia(name, type, data) {
     await this.ctx.storage.put(`media:${name}`, { type, data });
+  }
+
+  async deleteAll() {
+    await this.ctx.storage.deleteAll();
   }
 }

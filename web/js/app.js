@@ -1,7 +1,9 @@
 import { LANGUAGES, getLanguage, currentLanguage, detectLanguage, setLanguage, t, formatNumber, languageName } from './i18n.js';
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { SAMPLE_STORIES } from './stories.js';
-import { esc, ICON, GENRES, STYLES, loadMine, saveMine, allStories, findStory, animate, onCleanup, onRedraw, redrawAll, resetView, sceneFor } from './ui.js';
+import { esc, ICON, GENRES, STYLES, loadMine, saveMine, allStories, findStory, animate, onCleanup, onRedraw, redrawAll, resetView, sceneFor, hrefFor } from './ui.js';
+import { refreshCommunity, fetchStory, remember, deleteItem, forget, likeOnServer, isLikedOnServer, ITEM_ID, blockCreator } from './community.js';
+import { dramaView, newDramaView } from './dramaview.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
@@ -36,18 +38,19 @@ function cardHTML(story) {
   const lang = getLanguage(story.lang);
   const showEn = story.titleEn && story.titleEn !== story.title && currentLanguage().code !== story.lang;
   return `
-    <a class="card" href="#/story/${esc(story.id)}" data-id="${esc(story.id)}">
+    <a class="card ${story.kind === 'drama' ? 'drama-card' : ''}" href="${esc(hrefFor(story))}" data-id="${esc(story.id)}">
       <div class="card-media">
         <canvas aria-hidden="true"></canvas>
         <span class="badge" lang="${lang.code}">${esc(lang.native)}</span>
         <span class="play-hint" aria-hidden="true">▶</span>
+        ${story.kind === 'drama' ? `<span class="badge drama-badge">🎬 ${esc(t('drama.title'))}</span>` : ''}
       </div>
       <div class="card-body">
         <h3 lang="${lang.code}" dir="${lang.dir}">${esc(story.title)}</h3>
         ${showEn ? `<p class="card-sub" lang="en" dir="ltr">${esc(story.titleEn)}</p>` : ''}
         <p class="card-meta">
           <span>${esc(t(`genre.${story.genre}`))}</span>
-          <span>${esc(t('card.scenes', { n: formatNumber(story.scenes.length) }))}</span>
+          <span>${esc(story.kind === 'drama' ? t('drama.episodesOf', { n: formatNumber(story.episodes?.length || story.episodesMade || 1), total: formatNumber(story.plan?.length || story.episodesTotal || 1) }) : t('card.scenes', { n: formatNumber(story.scenes.length) }))}</span>
           ${story.likes ? `<span>♥ ${formatNumber(story.likes)}</span>` : ''}
         </p>
         ${story.author ? `<p class="card-author">${esc(t('card.by', { name: story.author }))}</p>` : ''}
@@ -161,6 +164,7 @@ function createView() {
               <span>${esc(t(`style.${s}`))}</span>
             </label>`).join('')}</div>
         </fieldset>
+        <label class="switch-row"><span><strong>${esc(t('create.public'))}</strong><small>${esc(t('create.publicHint'))}</small></span><input type="checkbox" name="public" checked></label>
         <div class="submit-bar">
           <button class="btn primary big block" type="submit">✦ ${esc(t('create.submit'))}</button>
           <div class="usage" hidden></div>
@@ -210,7 +214,7 @@ function createView() {
       const f = form.elements;
       const story = await generateStory({
         prompt: f.prompt.value, lang: f.lang.value, genre: f.genre.value,
-        style: f['style'].value, scenes: Number(f.scenes.value), ...romanceValues(form),
+        style: f['style'].value, scenes: Number(f.scenes.value), public: f.public.checked, ...romanceValues(form),
       });
       saveMine([story, ...loadMine()]);
       overlay.close();
@@ -411,7 +415,17 @@ function mineView() {
 // ---------- story player: vertical clip with captions, narration and translation ----------
 function storyView(id) {
   const story = findStory(id);
-  if (!story) { location.hash = '#/'; return; }
+  if (!story) {
+    // Opened from a link: fetch it from the community.
+    if (hasBackend() && ITEM_ID.test(id)) {
+      view.innerHTML = `<p class="empty">${esc(t('ads.loading'))}</p>`;
+      fetchStory(id).then((s) => { remember(s); if (location.hash.startsWith(`#/story/${id}`)) route(); })
+        .catch(() => { view.innerHTML = `<p class="empty">${esc(t('error.notFound'))}</p><p class="empty"><a class="btn" href="#/">${esc(t('nav.discover'))}</a></p>`; });
+      return;
+    }
+    location.hash = '#/';
+    return;
+  }
   const lang = getLanguage(story.lang);
   const hasTranslation = story.scenes.some((s) => s.en);
   let index = 0;
@@ -457,7 +471,12 @@ function storyView(id) {
         </div>
         ${story.prompt ? `<p class="prompt-line"><span>${esc(t('story.prompt'))}</span> ${esc(story.prompt)}</p>` : ''}
         ${story.mine ? `<button class="btn primary" data-act="continue">${esc(t('story.continue'))}</button>` : ''}
-        ${story.mine ? '' : `<button class="link-btn" data-act="report">⚑ ${esc(t('story.report'))}</button>`}
+        <div class="actions">
+          <button class="btn ${isLikedOnServer(story.id) ? 'on' : ''}" data-act="like">♥ ${story.likes ? formatNumber(story.likes) : esc(t('feed.like'))}</button>
+          <button class="btn" data-act="share">↗ ${esc(t('story.share'))}</button>
+        </div>
+        ${story.mine ? `<button class="link-btn danger" data-act="delete">🗑 ${esc(t('story.delete'))}</button>` : `<button class="link-btn" data-act="report">⚑ ${esc(t('story.report'))}</button>`}
+        ${!story.mine && story.creator ? `<button class="link-btn" data-act="block">🚫 ${esc(t('story.block'))}</button>` : ''}
       </aside>
     </section>`;
 
@@ -584,6 +603,26 @@ function storyView(id) {
   });
   view.querySelector('[data-act=chatstory]')?.addEventListener('click', (e) => chatWithStory(story, e.currentTarget, { showError, showGenerating }));
 
+  view.querySelector('[data-act=like]').addEventListener('click', async (e) => {
+    const b = e.currentTarget;
+    const on = !b.classList.contains('on');
+    b.classList.toggle('on', on);
+    try { const n = await likeOnServer(story.id, on); if (n != null) b.textContent = `♥ ${formatNumber(n)}`; } catch { /* offline */ }
+  });
+  view.querySelector('[data-act=block]')?.addEventListener('click', () => {
+    if (!confirm(t('story.blockConfirm'))) return;
+    blockCreator(story.creator);
+    location.hash = '#/';
+  });
+  view.querySelector('[data-act=share]').addEventListener('click', () => shareLink(story, view.querySelector('.story-info')));
+  view.querySelector('[data-act=delete]')?.addEventListener('click', async (e) => {
+    if (!confirm(t('story.deleteConfirm'))) return;
+    e.currentTarget.disabled = true;
+    try { if (ITEM_ID.test(story.id)) await deleteItem(story.id); } catch (err) { showError(view.querySelector('.story-info'), err); return; }
+    saveMine(loadMine().filter((s) => s.id !== story.id));
+    forget(story.id);
+    location.hash = '#/me';
+  });
   // App stores require a way to flag offensive AI-generated content.
   view.querySelector('[data-act=report]')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
@@ -669,6 +708,17 @@ function storyView(id) {
   renderStatic();
 }
 
+// Share a link to a story or drama (the website opens it straight away).
+const SITE = 'https://storyverse.kayaswork.workers.dev/';
+export async function shareLink(item, box) {
+  const url = `${SITE}${hrefFor(item)}`;
+  try {
+    if (navigator.share) { await navigator.share({ title: item.title, url }); return; }
+    await navigator.clipboard.writeText(url);
+    box.insertAdjacentHTML('beforeend', `<p class="ok">${esc(t('story.linkCopied'))}</p>`);
+  } catch { /* cancelled */ }
+}
+
 // ---------- router ----------
 function route() {
   resetView();
@@ -682,7 +732,7 @@ function route() {
   if (!ONBOARDING.includes(name) && !onboarded()) { location.replace('#/welcome'); return; }
   if (!ONBOARDING.includes(name) && needsVerification()) { location.replace('#/verify'); return; }
   document.body.classList.toggle('onboarding', ONBOARDING.includes(name));
-  document.body.classList.toggle('story-page', name === 'story');
+  document.body.classList.toggle('story-page', name === 'story' || (name === 'drama' && id !== 'new'));
   document.body.classList.toggle('feed-page', name === 'foryou');
   const ctx = { cardHTML, wireCards, showError, showGenerating, myStories: loadMine };
   if (name === 'welcome') welcomeView(view);
@@ -695,6 +745,8 @@ function route() {
   else if (name === 'mine' || name === 'me') profileView(view, ctx);
   else if (name === 'premium') premiumView();
   else if (name === 'story' && id) storyView(id);
+  else if (name === 'drama' && id === 'new') newDramaView(view, ctx, params);
+  else if (name === 'drama' && id) dramaView(view, ctx, id, params);
   else if (name === 'explore') exploreView(view, ctx, params);
   else if (name === 'foryou') feedView(view, ctx);
   else if (name === 'chats') chatsView(view, ctx);
@@ -724,3 +776,8 @@ await setLanguage(detectLanguage());
 await initAuth();
 if (currentUser()) loadProfile().catch(() => {});
 route();
+// New community stories: fetched in the background, shown on Discover and Explore when they arrive.
+refreshCommunity().then((changed) => {
+  const seg = location.hash.split('?')[0].split('/')[1] || '';
+  if (changed && ['', 'explore'].includes(seg) && !document.activeElement?.matches('input, textarea, select')) route();
+}).catch((err) => console.warn('community feed unavailable', err.code || err));

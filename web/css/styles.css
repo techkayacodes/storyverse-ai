@@ -680,3 +680,49 @@ main {
 .mode-pick select { max-inline-size: 40vw; overflow: hidden; text-overflow: ellipsis; padding-inline: 14px; }
 html { overflow-x: hidden; }
 .link-btn.danger { color: #ff9fbf; }
+
+/* ---------- AI dramas ---------- */
+.drama-badge { inset-block-start: auto; inset-block-end: 10px; background: rgba(124, 92, 255, 0.75); }
+.drama-row .card { flex: 0 0 clamp(150px, 42vw, 210px); }
+.ep-tag {
+  position: absolute; inset-block-start: 24px; inset-inline-start: 14px; z-index: 3; margin: 0; max-inline-size: calc(100% - 28px);
+  padding: 4px 10px; border-radius: 999px; background: rgba(0, 0, 0, 0.5); font-size: 0.78rem; font-weight: 650;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.subs {
+  position: absolute; inset-inline: 0; inset-block-end: 0; z-index: 2; pointer-events: none; text-align: center;
+  padding: 90px 18px 86px; background: linear-gradient(transparent, rgba(0, 0, 0, 0.85) 45%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.subs .who {
+  padding: 2px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 800; letter-spacing: 0.02em;
+  background: color-mix(in srgb, var(--c, #ff7ab6) 30%, rgba(0, 0, 0, 0.5)); color: var(--c, #ff7ab6); border: 1px solid var(--c, #ff7ab6);
+}
+.subs .line { margin: 0; font-size: clamp(1.05rem, 2.6vh, 1.35rem); font-weight: 700; line-height: 1.4; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9); }
+.subs .line.narration { font-style: italic; font-weight: 550; color: #e9e3ff; }
+.subs .line-en { margin: 0; font-size: 0.9rem; color: #ddd6ff; font-style: italic; }
+.end-card {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: 24px; text-align: center; background: rgba(10, 6, 25, 0.72); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+}
+.end-card h2 { margin: 0 0 6px; font-size: 1.6rem; }
+.dock .icon-btn.on { color: var(--accent-2); }
+.logline { font-size: 1.02rem; line-height: 1.5; margin: 8px 0 4px; }
+.cast { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+.cast-chip { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--c); font-size: 0.85rem; }
+.cast-chip b { color: var(--c); }
+.cast-chip small { color: var(--muted); }
+.eps-title { font-size: 1rem; margin: 18px 0 8px; }
+.episodes { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 6px; }
+.episodes button {
+  inline-size: 100%; display: flex; gap: 10px; align-items: center; text-align: start; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(255, 255, 255, 0.04); color: inherit; font: inherit; cursor: pointer;
+}
+.episodes li.on button { border-color: var(--accent-2); background: rgba(255, 122, 182, 0.1); }
+.episodes li.locked button { opacity: 0.55; cursor: default; }
+.ep-n { font-weight: 800; color: var(--accent-2); min-inline-size: 3.2em; }
+.rail-count { text-align: center; font-size: 0.78rem; font-weight: 700; margin-block-start: -12px; text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); }
+.btn.on { color: var(--accent-2); border-color: var(--accent-2); }
+.link-btn.danger { color: #ff8a8a; }
+/* Keep the gender filter readable on small phones: the search box gives way instead. */
+.explore-top > .gender { flex: 0 0 auto; max-inline-size: 45vw; padding-inline: 12px; }

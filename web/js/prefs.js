@@ -127,6 +127,9 @@ export function personalize(items, { fallbackLang, mode = 'foryou', lookup = () 
     for (const tr of x.traits || []) s += Math.min(2, (learned.get(tr) || 0) * 0.3);
     s += Math.min(2, (learned.get('r:' + romanceOf(x)) || 0) * 0.4);
     if (x.mine) s += 0.5;
+    s += Math.min(2, Math.log10(1 + (x.likes || 0)) * 0.7);       // popular with everyone
+    if (x.createdAt && Date.now() - x.createdAt < 2 * 86400000) s += 1; // new in the last two days
+    if (x.kind === 'drama') s += 0.5;
     // A little daily variety so the feed doesn't look identical every day.
     s += (((day * 31 + i * 17) % 13) / 13) * 0.8;
     return s;

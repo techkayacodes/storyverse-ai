@@ -28,7 +28,12 @@ const PALETTES = {
   comedy:    [['#3a86ff', '#ffbe0b', '#ffffff', '#1d4e26', '#ffffff'], ['#00b4d8', '#ffd6a5', '#fffbe0', '#2d5a27', '#ffffff']],
 };
 
-const PARTICLES = { fantasy: 'sparkle', scifi: 'stars', romance: 'petals', mystery: 'fog', adventure: 'dust', comedy: 'bubbles' };
+// Drama genres borrow the closest look.
+PALETTES.thriller = PALETTES.mystery;
+PALETTES.revenge = PALETTES.mystery;
+PALETTES.family = PALETTES.adventure;
+
+const PARTICLES = { thriller: 'fog', revenge: 'fog', family: 'dust', fantasy: 'sparkle', scifi: 'stars', romance: 'petals', mystery: 'fog', adventure: 'dust', comedy: 'bubbles' };
 
 const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 const mix = (a, b, k) => {

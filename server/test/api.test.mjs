@@ -268,6 +268,102 @@ try {
     assert.equal((await (await call('/api/username/alice_reads', { auth: bob })).json()).available, true);
   });
 
+  // ---------- community feed and dramas ----------
+  await test('public stories appear in the community feed, filtered by language', async () => {
+    const res = await (await call('/api/feed?langs=es', { user: premium })).json();
+    assert.ok(res.items.some((x) => x.id === story.id), 'own public story is in the feed');
+    assert.ok(res.items.every((x) => x.lang === 'es'));
+    assert.equal(res.items[0].owner, undefined, 'owner must not leak');
+    assert.match(res.items.find((x) => x.id === story.id).creator, /^[a-f0-9]{16}$/, 'anonymous creator tag for blocking');
+    const en = await (await call('/api/feed?langs=en', { user: premium })).json();
+    assert.ok(!en.items.some((x) => x.id === story.id));
+    const got = await (await call(`/api/stories/${story.id}`, { user: premium })).json();
+    assert.equal(got.story.mine, false);
+    assert.equal(got.story.scenes.length, 4);
+  });
+
+  await test('private stories stay out of the feed', async () => {
+    const priv = (await (await call('/api/stories', { user: premium, body: { prompt: 'a secret diary', lang: 'es', scenes: 3, public: false } })).json()).story;
+    const res = await (await call('/api/feed?langs=es', { user: premium })).json();
+    assert.ok(!res.items.some((x) => x.id === priv.id));
+  });
+
+  await test('likes count once per person', async () => {
+    let r = await (await call(`/api/items/${story.id}/like`, { user: free, body: { on: true } })).json();
+    assert.equal(r.likes, 1);
+    r = await (await call(`/api/items/${story.id}/like`, { user: free, body: { on: true } })).json();
+    assert.equal(r.likes, 1, 'double like ignored');
+    r = await (await call(`/api/items/${story.id}/like`, { user: premium, body: { on: true } })).json();
+    assert.equal(r.likes, 2);
+    r = await (await call(`/api/items/${story.id}/like`, { user: premium, body: { on: false } })).json();
+    assert.equal(r.likes, 1);
+    const f = await (await call('/api/feed?langs=es', { user: free })).json();
+    assert.ok(f.liked.includes(story.id));
+  });
+
+  let drama;
+  await test('creates an AI drama with a cast, an episode plan and episode 1', async () => {
+    const res = await call('/api/dramas', { user: premium, body: { prompt: 'a contract marriage with a CEO', lang: 'ko', genre: 'romance', style: 'cinematic', romance: 'mf' } });
+    assert.equal(res.status, 200);
+    drama = (await res.json()).drama;
+    assert.match(drama.id, /^d-/);
+    assert.ok(drama.cast.length >= 2);
+    assert.equal(drama.plan.length, 10, 'premium drama length');
+    assert.equal(drama.episodes.length, 1);
+    const ep = drama.episodes[0];
+    assert.ok(ep.scenes.length >= 3);
+    assert.ok(ep.scenes[0].image.includes(`/media/${drama.id}/e1-s0`));
+    assert.ok(ep.scenes[0].lines[0].who);
+    assert.equal(drama.mine, true);
+    assert.equal(drama.owner, undefined);
+    const f = await (await call('/api/feed?langs=ko', { user: free })).json();
+    const item = f.items.find((x) => x.id === drama.id);
+    assert.equal(item.kind, 'drama');
+    assert.equal(item.episodesMade, 1);
+    assert.ok(item.scenes[0].text);
+  });
+
+  await test('only the owner makes the next episode', async () => {
+    assert.equal((await call(`/api/dramas/${drama.id}/next`, { user: free, body: {} })).status, 403);
+    const res = await call(`/api/dramas/${drama.id}/next`, { user: premium, body: {} });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).episode.n, 2);
+    const got = await (await call(`/api/dramas/${drama.id}`, { user: free })).json();
+    assert.equal(got.drama.episodes.length, 2);
+    assert.equal(got.drama.mine, false);
+  });
+
+  await test('reports from 3 people hide an item from the feed', async () => {
+    for (const u of ['rep-aaaaaaaaaaaaaaaa1', 'rep-aaaaaaaaaaaaaaaa2', 'rep-aaaaaaaaaaaaaaaa3']) {
+      await call(`/api/items/${drama.id}/report`, { user: u, body: { reason: 'test' } });
+    }
+    const f = await (await call('/api/feed?langs=ko', { user: free })).json();
+    assert.ok(!f.items.some((x) => x.id === drama.id));
+  });
+
+  await test('owners can delete their story; others cannot', async () => {
+    assert.equal((await call(`/api/items/${story.id}/delete`, { user: premium, body: {} })).status, 403);
+    assert.equal((await call(`/api/items/${story.id}/delete`, { user: free, body: {} })).status, 200);
+    assert.equal((await call(`/api/stories/${story.id}`, { user: free })).status, 404);
+    const f = await (await call('/api/feed?langs=es', { user: free })).json();
+    assert.ok(!f.items.some((x) => x.id === story.id));
+  });
+
+  await test('Spicy items are only shown to adults who switched it on', async () => {
+    const carol = await token('carolUid000000000000000003');
+    await call('/api/profile', { auth: carol, body: { username: 'carol_spice', birthYear: 1990, prefs: { spicy: true } } });
+    const s = (await (await call('/api/stories', { auth: carol, body: { prompt: 'a slow-burn office romance', lang: 'it', scenes: 3, spicy: true } })).json()).story;
+    assert.equal(s.spicy, true);
+    assert.equal(s.author, 'carol_spice');
+    assert.ok((await (await call('/api/feed?langs=it', { auth: carol })).json()).items.some((x) => x.id === s.id));
+    assert.ok(!(await (await call('/api/feed?langs=it', { user: free })).json()).items.some((x) => x.id === s.id));
+    assert.equal((await call(`/api/stories/${s.id}`, { user: free })).status, 403);
+    // Deleting the account deletes what they made.
+    const del = await (await call('/api/account/delete', { auth: carol, body: {} })).json();
+    assert.equal(del.deleted, 1);
+    assert.equal((await call(`/api/stories/${s.id}`, { auth: carol })).status, 404);
+  });
+
   await test('rejects bad input', async () => {
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: '', lang: 'en' } })).status, 400);
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: 'x', lang: 'xx' } })).status, 400);

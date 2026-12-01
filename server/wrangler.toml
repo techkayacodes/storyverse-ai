@@ -44,6 +44,11 @@ ADS_PER_DAY = "10"
 STORIES_PER_AD = "5"
 # "client" until AdMob server-side verification is set up, then "ssv" (docs/BACKEND_SETUP.md, part 5).
 AD_REWARD_MODE = "client"
+# AI dramas: episodes per series (each episode counts as one story).
+FREE_DRAMA_EPISODES = "6"
+PREMIUM_DRAMA_EPISODES = "10"
+# A public story or drama is hidden from the feed after this many different people report it.
+REPORTS_TO_HIDE = "3"
 # Maximum scenes per story.
 FREE_MAX_SCENES = "5"
 PREMIUM_MAX_SCENES = "8"

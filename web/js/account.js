@@ -126,7 +126,10 @@ const AdMob = isNative ? window.Capacitor.registerPlugin('AdMob') : null;
 const TEST_AD = { android: 'ca-app-pub-3940256099942544/5224354917', ios: 'ca-app-pub-3940256099942544/1712485313' };
 let adsReady = null;
 
-export const adsSupported = () => !!AdMob && hasBackend();
+// Ads only appear once real ad units are set in config.js (or CONFIG.testAds is on, for testing),
+// so a store build can never show Google's test ads to real people.
+const adUnit = () => (platform === 'ios' ? CONFIG.admobRewardedIos : CONFIG.admobRewardedAndroid);
+export const adsSupported = () => !!AdMob && hasBackend() && (!!adUnit() || CONFIG.testAds === true);
 
 function initAds() {
   if (!adsReady) {

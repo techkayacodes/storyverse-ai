@@ -154,3 +154,5 @@ android/app/release/
 *.keystore
 *.jks
 keystore.properties
+tests/e2e/out/
+server/wrangler.e2e.toml

@@ -1,7 +1,7 @@
 {
   "name": "storyverse",
   "productName": "Storyverse",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Turn an idea into an illustrated story with moving scenes, in your own language.",
   "author": "techkayacodes",
   "license": "MIT",
@@ -19,7 +19,9 @@
     "mobile:icons": "capacitor-assets generate --android --ios --iconBackgroundColor '#7c5cff' --splashBackgroundColor '#0f0b1e' --splashBackgroundColorDark '#0f0b1e'",
     "android:open": "cap open android",
     "android:run": "cap run android",
-    "ios:open": "cap open ios"
+    "ios:open": "cap open ios",
+    "test:e2e": "node tests/e2e/run.cjs",
+    "test": "cd server && npm test && cd .. && node tests/e2e/run.cjs"
   },
   "dependencies": {
     "@capacitor-community/admob": "8.5.1",

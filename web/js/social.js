@@ -2,7 +2,8 @@
 // app.js passes in a few shared pieces (story cards, error messages) through `ctx`.
 import { t, currentLanguage, getLanguage, LANGUAGES, formatNumber } from './i18n.js';
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
-import { esc, allStories, findStory, animate, onCleanup, onRedraw, sceneFor, STYLES } from './ui.js';
+import { esc, allStories, findStory, animate, onCleanup, onRedraw, sceneFor, STYLES, hrefFor } from './ui.js';
+import { likeOnServer, blockedCount, unblockAll } from './community.js';
 import { speak as speakText, stopSpeaking } from './platform.js';
 import { userId, getPlan, hasBackend } from './account.js';
 import {
@@ -121,9 +122,11 @@ const emptyFeed = () => `<div class="empty-state"><p>${esc(t('feed.nothingForYou
 // ---------- Discover ----------
 export function discoverView(view, ctx) {
   const mode = currentMode();
-  const stories = forMe(allStories(), mode);
+  const everything = forMe(allStories(), mode);
+  const dramas = everything.filter((s) => s.kind === 'drama');
+  const stories = everything.filter((s) => s.kind !== 'drama');
   const chars = forMe(allCharacters(), mode);
-  const featured = [...stories.slice(0, 3).map((s) => ({ kind: 'story', s })), ...chars.slice(0, 3).map((c) => ({ kind: 'char', c }))];
+  const featured = [...[...dramas.slice(0, 1), ...stories.slice(0, dramas.length ? 2 : 3)].map((s) => ({ kind: 'story', s })), ...chars.slice(0, 3).map((c) => ({ kind: 'char', c }))];
   const rankings = [
     ...CATEGORIES.map((cat) => ({ title: t(`cat.${cat}`), items: chars.filter((c) => c.category === cat) })),
     ...TRAITS.map((tr) => ({ title: t(`trait.${tr}`), items: chars.filter((c) => (c.traits || []).includes(tr)) })),
@@ -142,16 +145,19 @@ export function discoverView(view, ctx) {
       ${!stories.length && !chars.length ? emptyFeed() : ''}
       <div class="hero-carousel" aria-roledescription="carousel" ${featured.length ? '' : 'hidden'}>
         ${featured.map((f, i) => `
-          <a class="slide ${i ? '' : 'on'}" href="${f.kind === 'story' ? `#/story/${esc(f.s.id)}` : charHref(f.c)}" data-i="${i}">
+          <a class="slide ${i ? '' : 'on'}" href="${f.kind === 'story' ? esc(hrefFor(f.s)) : charHref(f.c)}" data-i="${i}">
             <canvas aria-hidden="true"></canvas>
             <span class="slide-txt">
-              <span class="pill">${esc(f.kind === 'story' ? t('feed.story') : t('feed.character'))}</span>
+              <span class="pill">${esc(f.kind === 'story' ? (f.s.kind === 'drama' ? t('drama.title') : t('feed.story')) : t('feed.character'))}</span>
               <strong lang="${esc(f.kind === 'story' ? f.s.lang : f.c.lang)}">${esc(f.kind === 'story' ? f.s.title : f.c.name)}</strong>
               <span>${f.kind === 'story' ? esc(f.s.titleEn && f.s.titleEn !== f.s.title ? f.s.titleEn : (f.s.scenes[0]?.text || '')) : taglineHTML(f.c)}</span>
             </span>
           </a>`).join('')}
         <div class="dots">${featured.map((_, i) => `<button class="${i ? '' : 'on'}" data-dot="${i}" aria-label="${i + 1}"></button>`).join('')}</div>
       </div>
+
+      ${dramas.length ? `<div class="section-head"><h2>🎬 ${esc(t('drama.titlePlural'))}</h2><a class="more" href="#/drama/new">＋ ${esc(t('drama.new'))}</a></div>
+      <div class="hrow drama-row">${dramas.slice(0, 12).map(ctx.cardHTML).join('')}</div>` : ''}
 
       <div class="section-head"><h2>${esc(t('discover.characters'))}</h2><a class="more" href="#/explore?f=characters">${esc(t('discover.seeAll'))} ›</a></div>
       <div class="hrow">${chars.slice(0, 12).map((c) => characterCard(c, 'mini')).join('')}</div>
@@ -277,17 +283,18 @@ export function feedView(view, ctx) {
     const line = it.kind === 'story' ? x.scenes[0]?.text : x.tagline;
     return `<article class="slide-v" data-i="${i}">
       <canvas aria-hidden="true"></canvas>
-      <a class="slide-open" href="${it.kind === 'story' ? `#/story/${esc(x.id)}` : charHref(x)}" aria-label="${esc(title)}"></a>
+      <a class="slide-open" href="${it.kind === 'story' ? esc(hrefFor(x)) : charHref(x)}" aria-label="${esc(title)}"></a>
       <div class="slide-info">
-        <span class="pill">${esc(it.kind === 'story' ? t('feed.story') : t('feed.character'))} · ${esc(lang.native)}</span>
+        <span class="pill">${esc(it.kind === 'story' ? (x.kind === 'drama' ? '🎬 ' + t('drama.title') : t('feed.story')) : t('feed.character'))} · ${esc(lang.native)}</span>
         <h2 lang="${lang.code}" dir="${lang.dir}">${esc(title)}</h2>
         <p lang="${lang.code}" dir="${lang.dir}">${esc(plainText(line))}</p>
         ${x.author ? `<p class="by">${esc(t('card.by', { name: x.author }))}</p>` : ''}
       </div>
       <div class="rail">
         <button class="rail-btn ${liked.has(key) ? 'on' : ''}" data-like="${esc(key)}" aria-label="${esc(t('feed.like'))}"><span>♥</span></button>
-        <a class="rail-btn" href="${it.kind === 'story' ? `#/story/${esc(x.id)}` : chatHref(x)}" aria-label="${esc(it.kind === 'story' ? t('story.play') : t('chat.start'))}"><span>${it.kind === 'story' ? '▶' : '💬'}</span></a>
-        ${it.kind === 'story' ? `<button class="rail-btn" data-chatstory="${esc(x.id)}" aria-label="${esc(t('story.chatCharacter'))}"><span>💬</span></button>` : ''}
+        <a class="rail-btn" href="${it.kind === 'story' ? esc(hrefFor(x)) : chatHref(x)}" aria-label="${esc(it.kind === 'story' ? t('story.play') : t('chat.start'))}"><span>${it.kind === 'story' ? '▶' : '💬'}</span></a>
+        ${x.likes ? `<span class="rail-count">${formatNumber(x.likes)}</span>` : ''}
+        ${it.kind === 'story' && x.kind !== 'drama' ? `<button class="rail-btn" data-chatstory="${esc(x.id)}" aria-label="${esc(t('story.chatCharacter'))}"><span>💬</span></button>` : ''}
       </div>
     </article>`;
   }).join('')}</section>`;
@@ -298,6 +305,8 @@ export function feedView(view, ctx) {
     if (set.has(b.dataset.like)) set.delete(b.dataset.like); else set.add(b.dataset.like);
     saveLikes(set);
     b.classList.toggle('on');
+    const [kind, id] = b.dataset.like.split(':');
+    if (kind === 'story') likeOnServer(id, set.has(b.dataset.like)).catch(() => {});
   }));
   view.querySelectorAll('[data-chatstory]').forEach((b) => b.addEventListener('click', () => chatWithStory(findStory(b.dataset.chatstory), b, ctx)));
 
@@ -773,6 +782,7 @@ export function profileView(view, ctx) {
     if (p.premium) view.querySelector('.plan-line').textContent = t('premium.active');
   }).catch(() => {});
   view.querySelector('[data-act=signout]')?.addEventListener('click', async () => { await signOut(); location.hash = '#/welcome'; });
+  view.querySelector('[data-act=unblock]')?.addEventListener('click', (e) => { unblockAll(); e.currentTarget.remove(); });
   view.querySelector('[data-act=delete]')?.addEventListener('click', async (e) => {
     if (!confirm(t('me.deleteConfirm'))) return;
     const btn = e.currentTarget;
@@ -802,6 +812,8 @@ function accountBox() {
       : `<p class="note">${esc(t('me.guest'))}</p>${authConfigured() ? `<div class="actions"><a class="btn primary" href="#/signup">${esc(t('auth.createAccount'))}</a><a class="btn" href="#/login">${esc(t('auth.logIn'))}</a></div>` : ''}`}
     <div class="actions"><a class="btn" href="#/survey">⚙ ${esc(t('me.editPrefs'))}</a>${u ? `<button class="btn" data-act="signout">${esc(t('auth.signOut'))}</button>` : ''}</div>
     ${u ? `<button class="link-btn danger" data-act="delete">${esc(t('me.deleteAccount'))}</button>` : ''}
+    ${blockedCount() ? `<button class="link-btn" data-act="unblock">${esc(t('me.unblock', { n: formatNumber(blockedCount()) }))}</button>` : ''}
+    <p class="fine legal-links"><a href="terms.html">${esc(t('me.terms'))}</a> · <a href="privacy.html">${esc(t('auth.privacy'))}</a> · <a href="child-safety.html">${esc(t('me.safety'))}</a> · <a href="mailto:kayaswork@gmail.com">${esc(t('me.help'))}</a></p>
     ${u && adult ? `<label class="switch-row"><span><strong>🌶 ${esc(t('spicy.title'))}</strong><small>${esc(t('spicy.desc'))}</small></span><input type="checkbox" data-act="spicy" ${p.spicy ? 'checked' : ''}></label>` : ''}
   </div>`;
 }
@@ -814,6 +826,7 @@ export function openCreateSheet() {
     <div class="sheet">
       <h2>${esc(t('createSheet.title'))}</h2>
       <a class="sheet-big" href="#/create"><span class="ico">📖</span><span><strong>${esc(t('feed.story'))}</strong><small>${esc(t('hero.subtitle'))}</small></span><span>＋</span></a>
+      <a class="sheet-big" href="#/drama/new"><span class="ico">🎬</span><span><strong>${esc(t('drama.title'))}</strong><small>${esc(t('drama.newHint'))}</small></span><span>＋</span></a>
       <p class="eyebrow">${esc(t('char.new'))}</p>
       <div class="mode-grid">
         ${['spark', 'quick', 'expert'].map((m) => `<a href="#/character/new?mode=${m}"><strong>${m === 'spark' ? '⚡ ' : m === 'quick' ? '✨ ' : '✍ '}${esc(t(`char.mode.${m}`))}</strong><small>${esc(t(`char.mode.${m}.hint`))}</small></a>`).join('')}

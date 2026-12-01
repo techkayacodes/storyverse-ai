@@ -19,7 +19,16 @@
 //   GET  /api/username/:name          is this username free?
 //   POST /api/account/claim           move a guest's stories and characters into the account
 //   POST /api/account/delete          delete the account's profile and free its username
+//   GET  /api/feed                    the community feed (?langs=en,es&before=<time>)
+//   GET  /api/stories/:id             one story
+//   POST /api/dramas                  start an AI drama: cast, episode plan and episode 1
+//   GET  /api/dramas/:id              a drama with all its episodes so far
+//   POST /api/dramas/:id/next         make the next episode (owner)
+//   POST /api/items/:id/like          like or unlike a story or drama ({ on: true|false })
+//   POST /api/items/:id/report        flag a story or drama for review
+//   POST /api/items/:id/delete        delete your own story, drama or character
 //   GET  /api/admin/reports           moderation queue (needs ADMIN_TOKEN)
+//   POST /api/admin/remove|restore    take an item off the feed, or put it back ({ id })
 //   GET  /media/:storyId/:file        pictures and audio
 //
 // The app sends its install ID in the X-User-Id header. RevenueCat uses the same ID,
@@ -32,6 +41,7 @@ import { draftCharacter, cleanCharacter, replyAsCharacter, paintCharacter, paint
 import { generate } from './ai.js';
 import { verifyFirebaseToken, accountUserId, USERNAME, ROMANCE, cleanPrefs, isAdult } from './auth.js';
 import { CATEGORIES } from './characters.js';
+import { writeDrama, writeEpisode, paintDramaScene, DRAMA_GENRES } from './drama.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -179,11 +189,13 @@ async function createStory(req, env, userId) {
     const media = [];
     const scenes = await Promise.all(written.scenes.map((s, i) => addMedia(env, origin, id, i, s, meta, p.premium, media, trace)));
     const story = {
-      id, lang, genre, style, prompt, romance, spicy, owner: userId, author: null, likes: 0, createdAt: Date.now(),
+      id, lang, genre, style, prompt, romance, spicy, owner: userId, author: await authorOf(env, userId), creator: await creatorTag(userId), likes: 0, createdAt: Date.now(),
       title: written.title, titleEn: written.titleEn && written.titleEn !== written.title ? written.titleEn : undefined,
-      scenes, visuals: written.scenes.map((s) => s.visual),
+      scenes, visuals: written.scenes.map((s) => s.visual), public: body.public !== false,
     };
     await storyStub(env, id).save(story, media);
+    await userStub(env, `u:${userId}`).addOwned(id);
+    if (story.public) await feed(env).feedAdd(storySummary(story));
     const { owner, visuals, ...publicStory } = story;
     return json({ story: { ...publicStory, mine: true }, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
   } catch (err) {
@@ -214,6 +226,7 @@ async function continueStory(req, env, userId, id) {
     story.scenes.push(scene);
     story.visuals = [...(story.visuals || []), next.visual];
     await store.save(story, media);
+    if (story.public) await feed(env).feedUpdate(id, { scenes: story.scenes });
     return json({ scene, usage: await usageOf(env, p, day), ...debugInfo(req, trace) });
   } catch (err) {
     console.error('continueStory failed', err.message);
@@ -224,10 +237,192 @@ async function continueStory(req, env, userId, id) {
 
 async function report(req, env, userId, id) {
   const body = await req.json().catch(() => ({}));
+  if (!ITEM_ID.test(id)) return json({ ok: true }); // sample stories live in the app
   await userStub(env, '__reports__').addReport({
     storyId: id, reason: String(body.reason || 'inappropriate').slice(0, 200), by: userId, at: Date.now(),
   });
+  const hidden = await feed(env).feedReport(id, userId, num(env.REPORTS_TO_HIDE, 3));
+  return json({ ok: true, hidden });
+}
+
+// ---------- community feed ----------
+const ITEM_ID = /^[scd]-[a-f0-9]{20}$/;
+const feed = (env) => userStub(env, '__feed__');
+
+// A stable, anonymous tag for whoever made an item, so people can block a creator
+// without the server revealing anyone's ID.
+async function creatorTag(userId) {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('creator:' + userId));
+  return [...new Uint8Array(hash).slice(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+async function authorOf(env, userId) {
+  if (!isAccount(userId)) return null;
+  return (await profileStub(env, userId).getProfile())?.username || null;
+}
+
+// What the feed keeps about a story: everything needed to show and play it.
+function storySummary(story) {
+  const { owner, visuals, prompt, ...rest } = story;
+  return { ...rest, kind: 'story', prompt };
+}
+
+function dramaSummary(d) {
+  const first = d.episodes[0];
+  return {
+    id: d.id, kind: 'drama', lang: d.lang, genre: d.genre, style: d.style, romance: d.romance, spicy: d.spicy, author: d.author, creator: d.creator, likes: d.likes || 0,
+    createdAt: d.createdAt, title: d.title, titleEn: d.titleEn, logline: d.logline, loglineEn: d.loglineEn, cast: d.cast,
+    episodesMade: d.episodes.length, episodesTotal: d.plan.length,
+    // The first episode's scenes, for the card's moving preview.
+    scenes: first.scenes.map((s) => ({ text: s.lines.map((l) => l.text).join(' '), image: s.image })),
+  };
+}
+
+async function getFeed(env, userId, url) {
+  const langs = (url.searchParams.get('langs') || '').split(',').filter((l) => SUPPORTED_LANGS.includes(l));
+  const before = Math.max(0, num(url.searchParams.get('before'), 0));
+  const spicy = await spicyAllowed(env, userId);
+  const all = await feed(env).feedList({ before });
+  const items = all
+    .filter((x) => (spicy || !x.spicy) && (!langs.length || langs.includes(x.lang)))
+    .slice(0, 60)
+    .map(({ reports, ...x }) => x);
+  const liked = await userStub(env, `u:${userId}`).likedOf(items.map((x) => x.id));
+  return json({ items, liked, next: all.length ? all[all.length - 1].createdAt : null }, 200, { 'Cache-Control': 'no-store' });
+}
+
+async function getStory(env, userId, id) {
+  if (!/^s-[a-f0-9]{20}$/.test(id)) return fail(404, 'not_found');
+  const story = await storyStub(env, id).getStory();
+  if (!story) return fail(404, 'not_found');
+  const mine = story.owner === userId;
+  if (story.spicy && !mine && !(await spicyAllowed(env, userId))) return fail(403, 'spicy_only');
+  const { owner, visuals, ...pub } = story;
+  return json({ story: { ...pub, mine, likes: (await feed(env).feedGet(id))?.likes || 0 } });
+}
+
+async function like(req, env, userId, id) {
+  if (!ITEM_ID.test(id)) return fail(404, 'not_found');
+  const body = await req.json().catch(() => ({}));
+  const on = body.on !== false;
+  const changed = await userStub(env, `u:${userId}`).setLike(id, on);
+  const likes = changed ? await feed(env).feedLike(id, on ? 1 : -1) : (await feed(env).feedGet(id))?.likes || 0;
+  return json({ likes, on });
+}
+
+async function removeItem(env, id) {
+  const store = storyStub(env, id);
+  await feed(env).feedRemove(id);
+  await store.deleteAll();
+}
+
+async function deleteItem(env, userId, id) {
+  if (!ITEM_ID.test(id)) return fail(404, 'not_found');
+  const item = await storyStub(env, id).getStory();
+  if (!item) return json({ ok: true });
+  if (item.owner !== userId) return fail(403, 'not_owner');
+  await removeItem(env, id);
+  await userStub(env, `u:${userId}`).removeOwned(id);
   return json({ ok: true });
+}
+
+// ---------- AI dramas ----------
+const DRAMA_ID = /^d-[a-f0-9]{20}$/;
+
+function publicDrama(d, userId) {
+  const { owner, ...rest } = d;
+  return { ...rest, mine: d.owner === userId };
+}
+
+async function addEpisodeMedia(env, origin, drama, n, episode, premium, media, trace) {
+  const scenes = await Promise.all(episode.scenes.map(async (s, i) => {
+    const pic = await paintDramaScene(env, drama, s, premium, trace);
+    const out = { ...s };
+    if (pic) {
+      const name = `e${n}-s${i}.${pic.type === 'image/png' ? 'png' : 'jpg'}`;
+      media.push({ name, ...pic });
+      out.image = `${origin}/media/${drama.id}/${name}`;
+    }
+    return out;
+  }));
+  return { n, title: episode.title, scenes };
+}
+
+async function createDrama(req, env, userId) {
+  const body = await req.json().catch(() => null);
+  if (!body) return fail(400, 'bad_json');
+  const prompt = String(body.prompt || '').trim().slice(0, 400);
+  const lang = SUPPORTED_LANGS.includes(body.lang) ? body.lang : null;
+  const genre = DRAMA_GENRES.includes(body.genre) ? body.genre : 'romance';
+  const style = STYLES.includes(body.style) ? body.style : 'cinematic';
+  if (!prompt || !lang) return fail(400, 'bad_input');
+
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  const denied = await takeAllowance(env, req, p, day, taken);
+  if (denied) { await refundAll(taken, day); return denied; }
+  const trace = newTrace();
+  try {
+    const romance = romanceOf(body.romance);
+    const spicy = body.spicy === true && (await spicyAllowed(env, userId));
+    const episodes = p.premium ? num(env.PREMIUM_DRAMA_EPISODES, 10) : num(env.FREE_DRAMA_EPISODES, 6);
+    const written = await writeDrama(env, { prompt, lang, genre, romance, spicy, episodes }, p.premium, trace);
+    const id = 'd-' + crypto.randomUUID().replace(/-/g, '').slice(0, 20);
+    const drama = {
+      id, kind: 'drama', lang, genre, style, prompt, romance, spicy, owner: userId, author: await authorOf(env, userId), creator: await creatorTag(userId), likes: 0, createdAt: Date.now(),
+      title: written.title, titleEn: written.titleEn, logline: written.logline, loglineEn: written.loglineEn,
+      cast: written.cast, plan: written.plan, episodes: [], public: body.public !== false,
+    };
+    const media = [];
+    drama.episodes.push(await addEpisodeMedia(env, new URL(req.url).origin, drama, 1, written.episode, p.premium, media, trace));
+    await storyStub(env, id).save(drama, media);
+    await userStub(env, `u:${userId}`).addOwned(id);
+    if (drama.public) await feed(env).feedAdd(dramaSummary(drama));
+    return json({ drama: publicDrama(drama, userId), usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
+  } catch (err) {
+    console.error('createDrama failed', err.message);
+    await refundAll(taken, day);
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
+  }
+}
+
+async function getDrama(env, userId, id) {
+  if (!DRAMA_ID.test(id)) return fail(404, 'not_found');
+  const d = await storyStub(env, id).getStory();
+  if (!d) return fail(404, 'not_found');
+  if (d.spicy && d.owner !== userId && !(await spicyAllowed(env, userId))) return fail(403, 'spicy_only');
+  return json({ drama: { ...publicDrama(d, userId), likes: (await feed(env).feedGet(id))?.likes || 0 } });
+}
+
+async function nextEpisode(req, env, userId, id) {
+  if (!DRAMA_ID.test(id)) return fail(404, 'not_found');
+  const store = storyStub(env, id);
+  const d = await store.getStory();
+  if (!d) return fail(404, 'not_found');
+  if (d.owner !== userId) return fail(403, 'not_owner');
+  if (d.episodes.length >= d.plan.length) return fail(400, 'finished');
+  const p = await plan(env, userId);
+  const day = today();
+  const taken = [];
+  const denied = await takeAllowance(env, req, p, day, taken);
+  if (denied) { await refundAll(taken, day); return denied; }
+  const trace = newTrace();
+  try {
+    if (d.spicy && !(await spicyAllowed(env, userId))) d.spicy = false;
+    const n = d.episodes.length + 1;
+    const written = await writeEpisode(env, d, n, p.premium, trace);
+    const media = [];
+    const episode = await addEpisodeMedia(env, new URL(req.url).origin, d, n, written, p.premium, media, trace);
+    d.episodes.push(episode);
+    await store.save(d, media);
+    if (d.public) await feed(env).feedUpdate(id, { episodesMade: d.episodes.length, updatedAt: Date.now() });
+    return json({ episode, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
+  } catch (err) {
+    console.error('nextEpisode failed', err.message);
+    await refundAll(taken, day);
+    return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
+  }
 }
 
 async function media(env, storyId, name) {
@@ -293,7 +488,10 @@ async function deleteAccount(env, userId) {
   const prof = await store.getProfile();
   if (prof?.username) await userStub(env, '__usernames__').releaseUsername(prof.username, userId);
   await store.deleteProfile();
-  return json({ ok: true });
+  // Everything they made goes too: stories, dramas, characters and chats.
+  const owned = await store.listOwned();
+  for (const id of owned) { await removeItem(env, id); await store.removeOwned(id); }
+  return json({ ok: true, deleted: owned.length });
 }
 
 // After signing up, the app hands over what the person made as a guest.
@@ -302,10 +500,14 @@ async function claim(req, env, userId) {
   const body = await req.json().catch(() => ({}));
   const from = String(body.installId || '');
   if (!USER_ID.test(from) || isAccount(from)) return fail(400, 'bad_input');
-  const ids = [...(Array.isArray(body.stories) ? body.stories : []), ...(Array.isArray(body.characters) ? body.characters : [])]
-    .filter((x) => typeof x === 'string' && /^[sc]-[a-f0-9]{20}$/.test(x)).slice(0, 500);
+  const ids = [...(Array.isArray(body.stories) ? body.stories : []), ...(Array.isArray(body.characters) ? body.characters : []), ...(Array.isArray(body.dramas) ? body.dramas : [])]
+    .filter((x) => typeof x === 'string' && ITEM_ID.test(x)).slice(0, 500);
   let moved = 0;
-  for (const id of ids) if (await storyStub(env, id).transferOwner(from, userId)) moved++;
+  const me = userStub(env, `u:${userId}`);
+  const guest = userStub(env, `u:${from}`);
+  for (const id of ids) {
+    if (await storyStub(env, id).transferOwner(from, userId)) { moved++; await me.addOwned(id); await guest.removeOwned(id); }
+  }
   return json({ moved });
 }
 
@@ -400,6 +602,7 @@ async function createCharacter(req, env, userId) {
     const store = charStub(env, id);
     await store.save(character, media);
     await store.saveChat({ messages: [], persona: '', memory: '' });
+    await userStub(env, `u:${userId}`).addOwned(id);
     return json({ character: { ...publicCharacter(character), mine: true }, usage: await usageOf(env, p, day), ...debugInfo(req, trace) }, 200, timing(trace));
   } catch (err) {
     console.error('createCharacter failed', err.message);
@@ -506,6 +709,13 @@ export default {
         if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return fail(401, 'unauthorized');
         return json({ reports: await userStub(env, '__reports__').listReports() });
       }
+      if ((url.pathname === '/api/admin/remove' || url.pathname === '/api/admin/restore') && req.method === 'POST') {
+        if (!env.ADMIN_TOKEN || req.headers.get('Authorization') !== `Bearer ${env.ADMIN_TOKEN}`) return fail(401, 'unauthorized');
+        const { id } = await req.json().catch(() => ({}));
+        if (!ITEM_ID.test(String(id))) return fail(400, 'bad_input');
+        if (url.pathname.endsWith('remove')) await removeItem(env, id); else await feed(env).feedRestore(id);
+        return json({ ok: true });
+      }
 
       // Signed-in users send a Firebase ID token; guests send their install ID.
       let userId = req.headers.get('X-User-Id') || '';
@@ -530,6 +740,16 @@ export default {
       }
       if (url.pathname === '/api/ads/claim' && req.method === 'POST') return await claimAd(env, userId);
       if (url.pathname === '/api/stories' && req.method === 'POST') return await createStory(req, env, userId);
+      if (url.pathname === '/api/feed' && req.method === 'GET') return await getFeed(env, userId, url);
+      if (url.pathname === '/api/dramas' && req.method === 'POST') return await createDrama(req, env, userId);
+      if (parts[0] === 'api' && parts[1] === 'dramas' && parts.length === 3 && req.method === 'GET') return await getDrama(env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'dramas' && parts[3] === 'next' && parts.length === 4 && req.method === 'POST') return await nextEpisode(req, env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'stories' && parts.length === 3 && req.method === 'GET') return await getStory(env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'items' && parts.length === 4 && req.method === 'POST') {
+        if (parts[3] === 'like') return await like(req, env, userId, parts[2]);
+        if (parts[3] === 'report') return await report(req, env, userId, parts[2]);
+        if (parts[3] === 'delete') return await deleteItem(env, userId, parts[2]);
+      }
       if (url.pathname === '/api/ideas' && req.method === 'POST') return await ideas(req, env, userId);
       if (url.pathname === '/api/characters/draft' && req.method === 'POST') return await draft(req, env, userId);
       if (url.pathname === '/api/characters' && req.method === 'POST') return await createCharacter(req, env, userId);

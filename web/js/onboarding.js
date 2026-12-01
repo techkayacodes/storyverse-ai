@@ -44,7 +44,7 @@ function showMsg(box, key, ok = false) {
 async function afterSignIn() {
   if (hasBackend()) {
     try {
-      await api('/api/account/claim', { method: 'POST', body: { installId: installId(), stories: loadMine().filter((s) => s.id?.startsWith('s-')).map((s) => s.id), characters: myCharacters().filter((c) => c.id?.startsWith('c-')).map((c) => c.id) } });
+      await api('/api/account/claim', { method: 'POST', body: { installId: installId(), stories: loadMine().filter((s) => /^[sd]-/.test(s.id || '')).map((s) => s.id), characters: myCharacters().filter((c) => c.id?.startsWith('c-')).map((c) => c.id) } });
     } catch (err) { console.warn('claim failed', err); }
     try { await loadProfile(); } catch (err) { console.warn('profile not loaded', err); }
   }
@@ -68,7 +68,7 @@ export function welcomeView(view) {
         <button class="link-btn" data-act="guest">${esc(t('auth.guest'))}</button>
       </div>
       ${authConfigured() ? '' : `<p class="note">${esc(t('auth.notConfigured'))}</p>`}
-      <p class="fine">${esc(t('auth.terms'))} <a href="privacy.html">${esc(t('auth.privacy'))}</a></p>`);
+      <p class="fine"><a href="terms.html">${esc(t('auth.terms'))}</a> <a href="privacy.html">${esc(t('auth.privacy'))}</a></p>`);
     wireLangPicker(view, render);
     view.querySelectorAll('[data-provider]').forEach((b) => b.addEventListener('click', async () => {
       b.disabled = true;

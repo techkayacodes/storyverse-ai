@@ -17,6 +17,9 @@ export const CONFIG = {
   // The AdMob *app* IDs go in android/app/src/main/AndroidManifest.xml and ios/App/App/Info.plist.
   admobRewardedAndroid: '',   // ca-app-pub-xxxxxxxxxxxxxxxx/yyyyyyyyyy
   admobRewardedIos: '',
+  // Show Google's test ads while the IDs above are empty (for trying the ad flow on a test phone).
+  // Keep false for store builds: with no real IDs, the ad button is simply hidden.
+  testAds: false,
 
   // Firebase project settings for accounts (Firebase console > Project settings > Your apps >
   // Web app > SDK setup and configuration). These are public values, not secrets.

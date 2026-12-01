@@ -1,0 +1,40 @@
+# Runs the whole app in a real browser (phones, tablet and desktop) against a local copy of the
+# API in mock mode, on every push. Screenshots are kept as an artifact.
+name: E2E
+
+on:
+  push:
+    branches: [main, 'claude/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+      - run: npm ci
+        working-directory: server
+      - name: Install the test browser
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.57.0
+          npx playwright install --with-deps chromium
+      - name: Server tests
+        working-directory: server
+        run: npm test
+      - name: Browser tests
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node tests/e2e/run.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: e2e-screenshots
+          path: tests/e2e/out/
+          retention-days: 14
