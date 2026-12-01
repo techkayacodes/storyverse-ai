@@ -1,9 +1,13 @@
 # Translates any missing interface text (web/locales) into every language with Gemini and
-# commits the result to the branch it runs on. Run it from Actions > Translate > Run workflow,
-# choosing your working branch. Uses the GEMINI_API_KEY secret.
+# commits the result to the branch it runs on. Uses the GEMINI_API_KEY secret.
 name: Translate
 
 on:
+  # Runs by itself when the English text changes on a working branch...
+  push:
+    branches: ['claude/**']
+    paths: ['web/locales/en.json', 'scripts/translate.mjs', '.github/workflows/translate.yml']
+  # ...or by hand (Actions > Translate > Run workflow) once this file is on main.
   workflow_dispatch:
     inputs:
       languages:
