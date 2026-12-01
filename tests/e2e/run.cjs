@@ -11,6 +11,11 @@ const assert = require('node:assert/strict');
 const { chromium, devices } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '../..');
+// The app's sample content (real AI samples once made, else the hand-written ones).
+const GEN = (() => { const src = fs.readFileSync(path.join(ROOT, 'web/js/samples-gen.js'), 'utf8'); return JSON.parse(src.slice(src.indexOf('{'), src.lastIndexOf('}') + 1)); })();
+const SAMPLE_DRAMA = GEN.dramas[0]?.id || 'drama-tidewater';
+const SAMPLE_DRAMA_2 = GEN.dramas[1]?.id || 'drama-cartas';
+const SAMPLE_STORY = GEN.stories[0]?.id || 'europa';
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const API_PORT = 8798;
@@ -246,7 +251,7 @@ async function test(name, fn) {
 
     await test('sample drama plays offline-style with character voices off', async () => {
       const p = await person('sample', { device: 'Desktop Chrome' });
-      await go(p, '#/drama/drama-tidewater');
+      await go(p, `#/drama/${SAMPLE_DRAMA}`);
       await p.click('[data-act=watch]');
       await p.click('[data-act=voice]');
       const first = await p.textContent('.subs .line');
@@ -315,7 +320,7 @@ async function test(name, fn) {
     await test('every main screen fits phones, tablets and desktops', async () => {
       for (const device of ['iPhone SE', 'Pixel 7', 'Galaxy S9+', 'iPad Mini', 'Desktop Chrome']) {
         const p = await person(`fit-${device.replace(/\W+/g, '')}`, { device });
-        for (const hash of ['#/', '#/foryou', '#/explore', '#/create', '#/drama/new', '#/chats', '#/me', '#/premium', '#/drama/drama-cartas', '#/story/europa', '#/profile/edit']) {
+        for (const hash of ['#/', '#/foryou', '#/explore', '#/create', '#/drama/new', '#/chats', '#/me', '#/premium', `#/drama/${SAMPLE_DRAMA_2}`, `#/story/${SAMPLE_STORY}`, '#/profile/edit']) {
           await go(p, hash);
           await noSideScroll(p, hash);
         }

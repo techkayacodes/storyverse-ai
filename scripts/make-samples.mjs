@@ -140,5 +140,10 @@ for (const [i, c] of seeds.entries()) {
 }
 
 save();
-const left = plan.stories.length - data.stories.length + plan.dramas.length - data.dramas.length + seeds.length - Object.keys(data.characters).length;
-console.log(`\nDone for now: ${data.stories.length} stories, ${data.dramas.length} dramas, ${Object.keys(data.characters).length} character portraits. ${left} left${left ? ' (run again tomorrow)' : ''}.`);
+const made_ = `${fresh.stories.length} stories, ${fresh.dramas.length} dramas, ${Object.keys(fresh.characters).length} character portraits`;
+if (process.env.OUT_PART) {
+  console.log(`\nThis part made ${made_}.${outOfPictures ? ' It stopped early: run the workflow again later to finish.' : ''}`);
+} else {
+  const left = plan.stories.length - data.stories.length + plan.dramas.length - data.dramas.length + seeds.length - Object.keys(data.characters).length;
+  console.log(`\nMade ${made_}. ${left ? `${left} still to make: run this again later.` : 'Everything is made.'}`);
+}
