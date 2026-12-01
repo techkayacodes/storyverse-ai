@@ -1,0 +1,62 @@
+# Storyverse API on Cloudflare Workers (free plan).
+# Secrets are NOT stored here. Set them with `npx wrangler secret put NAME`
+# or let the "Deploy API" GitHub Action do it (see docs/BACKEND_SETUP.md):
+#   GEMINI_API_KEY          free-tier Gemini key (story text for free users)
+#   GEMINI_PREMIUM_API_KEY  optional: Gemini key from a project with billing on (premium text)
+#   OPENAI_API_KEY          optional: use OpenAI for premium text instead
+#   REVENUECAT_SECRET_KEY   RevenueCat secret API key (checks who is subscribed)
+
+name = "storyverse-api"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[durable_objects.bindings]]
+name = "USERS"
+class_name = "UserState"
+
+[[durable_objects.bindings]]
+name = "STORIES"
+class_name = "StoryStore"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["UserState", "StoryStore"]
+
+[vars]
+# Stories per day.
+FREE_DAILY_STORIES = "50"
+PREMIUM_DAILY_STORIES = "200"
+# Free stories per day across ALL users, so the free AI quotas never run out mid-day.
+GLOBAL_FREE_DAILY_CAP = "300"
+# Free stories per day from one IP address (stops someone making endless new IDs).
+FREE_DAILY_PER_IP = "100"
+# Rewarded ads (phone apps): each watched ad adds STORIES_PER_AD stories, up to ADS_PER_DAY ads.
+ADS_PER_DAY = "10"
+STORIES_PER_AD = "5"
+# "client" until AdMob server-side verification is set up, then "ssv" (docs/BACKEND_SETUP.md, part 5).
+AD_REWARD_MODE = "client"
+# Maximum scenes per story.
+FREE_MAX_SCENES = "5"
+PREMIUM_MAX_SCENES = "8"
+
+# Models. Change these when providers release new ones; no code changes needed.
+FREE_TEXT_MODEL = "gemini-3.5-flash-lite"
+PREMIUM_TEXT_MODEL = "gemini-3.5-flash"
+OPENAI_PREMIUM_MODEL = ""                 # e.g. a current OpenAI model name; used only if OPENAI_API_KEY is set
+FALLBACK_TEXT_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"   # Workers AI, used if Gemini is unavailable
+IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+FREE_IMAGE_STEPS = "4"
+PREMIUM_IMAGE_STEPS = "8"
+# Server narration. MeloTTS was retired on 2026-11-20; Deepgram Aura 2 replaces it.
+# Aura uses a lot of the free daily allowance, so it is for premium users only by default;
+# everyone else hears the device's built-in voice (free, and more languages).
+TTS_MODEL = "@cf/deepgram/aura-2-en"
+TTS_LANGS = "en"            # comma-separated story languages the voice model speaks
+TTS_PREMIUM_ONLY = "1"
+
+# RevenueCat entitlement identifier that means "premium".
+PREMIUM_ENTITLEMENT = "premium"

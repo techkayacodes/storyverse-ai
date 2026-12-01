@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Storyverse</title>
+  <meta name="description" content="Turn an idea into an illustrated story with moving scenes, in your own language.">
+  <meta name="theme-color" content="#0f0b1e">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <span class="logo" aria-hidden="true">✦</span>
+      <span>Storyverse</span>
+    </a>
+    <nav class="nav">
+      <a href="#/" data-route=""><span class="ico" aria-hidden="true">⌂</span><span data-i18n="nav.discover">Discover</span></a>
+      <a href="#/create" data-route="create" class="nav-create"><span class="ico" aria-hidden="true">✦</span><span data-i18n="nav.create">Create</span></a>
+      <a href="#/mine" data-route="mine"><span class="ico" aria-hidden="true">▤</span><span data-i18n="nav.mine">My stories</span></a>
+      <a href="#/premium" data-route="premium" class="nav-premium"><span class="ico" aria-hidden="true">♛</span><span data-i18n="nav.premium">Premium</span></a>
+    </nav>
+    <label class="lang">
+      <span aria-hidden="true">🌐</span>
+      <select id="lang-select"></select>
+    </label>
+  </header>
+  <main id="view"></main>
+  <footer class="footer">
+    <span>Storyverse</span>
+    <span data-i18n="app.tagline">Stories in every language</span>
+    <a href="privacy.html">Privacy</a>
+  </footer>
+  <!-- Capacitor runtime: needed by the Android/iOS apps, inert in browsers and the desktop app. -->
+  <script src="js/vendor/capacitor.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

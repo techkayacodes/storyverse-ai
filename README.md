@@ -1,2 +1,62 @@
-# storyverse-ai
-AI-powered multilingual story app with generated images and short video snippets for global users.
+# Storyverse ✦
+
+**Turn an idea into an illustrated story with moving scenes, in your own language.**
+
+Type a few words, like *"a shy dragon who opens a bakery"*. Storyverse turns them into a short story you can watch scene by scene, with pictures, captions and a voice that reads it aloud. It works in 20 languages, including English, Español, Français, العربية, हिन्दी, 中文, 日本語, 한국어, Português, Kiswahili and more.
+
+## Download
+
+| Your computer | Download | |
+| --- | --- | --- |
+| **Windows** | [**Storyverse for Windows**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Windows.exe) | Windows 10 or 11 |
+| **Mac** | [**Storyverse for Mac**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Mac.dmg) | All Macs (Apple chip and Intel) |
+| **Linux** | [**Storyverse for Linux**](https://github.com/techkayacodes/storyverse-ai/releases/latest/download/Storyverse-Linux.AppImage) | Most Linux computers |
+| **Android** | Coming soon to Google Play | |
+| **iPhone & iPad** | Coming later to the App Store | |
+
+All versions are also on the [downloads page](https://github.com/techkayacodes/storyverse-ai/releases/latest).
+
+## Install
+
+### Windows
+1. Open the file you downloaded (**Storyverse-Windows.exe**).
+2. If Windows shows **"Windows protected your PC"**, click **More info**, then **Run anyway**. This appears because the app is new; it's safe.
+3. Storyverse installs by itself and opens. Next time, open it from the **desktop shortcut** or the **Start menu**.
+
+### Mac
+1. Open the file you downloaded (**Storyverse-Mac.dmg**).
+2. Drag the **Storyverse** icon into the **Applications** folder.
+3. The first time only: open **Applications**, **right-click** Storyverse, choose **Open**, then **Open** again. After that, open it like any other app (Launchpad or Spotlight).
+
+### Linux
+1. Right-click the downloaded file (**Storyverse-Linux.AppImage**), choose **Properties**, and turn on **Allow executing file as program**.
+2. Double-click it to open.
+
+## How to use it
+
+1. **Discover:** watch stories other people made. Hover over a card to see it move. Tap one to play it.
+2. **Create:** type your idea, pick a language, a genre (fantasy, mystery, comedy…) and an art style, then tap **Generate story**.
+3. **Watch:** your story plays scene by scene. Tap the right side to go forward, the left side to go back.
+   - **Read aloud:** a voice reads each scene.
+   - **Show translation:** see the English next to stories written in other languages.
+   - **Continue the story:** add another scene to your own stories.
+4. **Change the language** anytime with the 🌐 menu at the top.
+
+Your stories are saved on your computer under **My stories**.
+
+## Free and Premium
+
+- **Watching stories is always unlimited.**
+- **Free:** create up to 50 new stories every day. In the phone apps, each short ad you choose to watch adds 5 more, up to **100 a day**.
+- **Premium** (monthly subscription): up to 200 new stories a day, longer stories, richer pictures and **no ads**.
+
+*Premium subscriptions and ads in the phone apps are still being switched on.*
+
+## Help
+
+- Something not working? [Tell us here](https://github.com/techkayacodes/storyverse-ai/issues/new).
+- [Privacy policy](web/privacy.html)
+
+---
+
+<sub>Developers: see [docs/DEVELOPERS.md](docs/DEVELOPERS.md).</sub>
