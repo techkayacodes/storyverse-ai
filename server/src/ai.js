@@ -78,9 +78,11 @@ function storyPrompt({ prompt, lang, genre, scenes, romance }) {
   return `Write a ${genre} story in ${LANGUAGE_NAMES[lang]} with exactly ${scenes} scenes, based on this idea:
 """${prompt}"""
 ${ROMANCE_TEXT[romance] ? `If the story has romance, make it ${ROMANCE_TEXT[romance]}.\n` : ''}
+Make it easy to follow: the first scene says who the main character is, where they are and what they want; every scene moves the story forward; the last scene gives a clear, satisfying ending. Use concrete, specific details instead of vague ones.
 Each scene is 1 to 3 short sentences that will be shown as a caption over a picture.
 Return JSON: {"title": string in ${LANGUAGE_NAMES[lang]}, "titleEn": English title,
-"scenes": [{"text": scene text in ${LANGUAGE_NAMES[lang]}, "en": English translation, "visual": English description of the picture for this scene, same characters described consistently}]}`;
+"cast": the 1 to 3 main characters, each {"name", "look": consistent English visual description (species if not human, age, face, hair, clothes)},
+"scenes": [{"text": scene text in ${LANGUAGE_NAMES[lang]}, "en": English translation, "visual": English description of the picture: the place, the light, and which cast members appear, by name}]}`;
 }
 
 function continuePrompt(story) {
@@ -92,11 +94,16 @@ Write the next scene (1 to 3 short sentences) in ${LANGUAGE_NAMES[story.lang]}.
 Return JSON: {"text": string, "en": English translation, "visual": English description of the picture}`;
 }
 
+export const CAST_SCHEMA = {
+  type: 'ARRAY',
+  items: { type: 'OBJECT', properties: { name: { type: 'STRING' }, look: { type: 'STRING' } }, required: ['name', 'look'] },
+};
 const STORY_SCHEMA = {
   type: 'OBJECT',
   properties: {
     title: { type: 'STRING' },
     titleEn: { type: 'STRING' },
+    cast: CAST_SCHEMA,
     scenes: {
       type: 'ARRAY',
       items: {
@@ -201,7 +208,9 @@ export async function writeStory(env, input, premium, trace) {
   const out = await generate(env, { premium, system: storySystem(input.spicy), messages: [{ role: 'user', content: storyPrompt(input) }], schema: STORY_SCHEMA, json: true, trace });
   const scenes = (out.scenes || []).slice(0, input.scenes).map(cleanScene).filter((s) => s.text);
   if (!scenes.length) throw new Error('Story had no scenes');
-  return { title: String(out.title || input.prompt).slice(0, 120), titleEn: String(out.titleEn || '').slice(0, 120), scenes };
+  const cast = (Array.isArray(out.cast) ? out.cast : []).slice(0, 3)
+    .map((c) => ({ name: String(c.name || '').trim().slice(0, 40), look: String(c.look || '').slice(0, 300) })).filter((c) => c.name && c.look);
+  return { title: String(out.title || input.prompt).slice(0, 120), titleEn: String(out.titleEn || '').slice(0, 120), cast, scenes };
 }
 
 export async function writeNextScene(env, story, premium, trace) {
@@ -209,8 +218,53 @@ export async function writeNextScene(env, story, premium, trace) {
   return cleanScene(await generate(env, { premium, system: storySystem(story.spicy), messages: [{ role: 'user', content: continuePrompt(story) }], schema: SCENE_SCHEMA, json: true, trace }));
 }
 
-// One picture per scene. Returns JPEG bytes, or null if the image service is out of quota
-// (the app then shows its procedural art for that scene).
+// What kind of picture the bytes are (models return PNG, JPEG or WebP).
+export function imageType(bytes) {
+  if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57) return 'image/webp';
+  return 'image/jpeg';
+}
+export const extFor = (type) => ({ 'image/png': 'png', 'image/webp': 'webp' }[type] || 'jpg');
+
+// The picture engine. With a FLUX.2 model configured it makes pictures at any size and can take
+// up to 4 reference pictures (character portraits), so the same people appear in every scene.
+// If that fails (or no such model is set) it falls back to FLUX.1 schnell. Returns null when
+// no picture could be made (the app then shows its own art).
+//   refs: [{ type, data }] portraits, each under 512x512
+export async function paint(env, { prompt, refs = [], width = 720, height = 1280 }, premium, trace) {
+  if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
+  const model = premium ? (env.PREMIUM_REF_IMAGE_MODEL || env.REF_IMAGE_MODEL) : env.REF_IMAGE_MODEL;
+  if (model) {
+    const run = async () => {
+      const form = new FormData();
+      const used = refs.filter((r) => r?.data?.length).slice(0, 4);
+      form.append('prompt', prompt);
+      form.append('width', String(width));
+      form.append('height', String(height));
+      used.forEach((r, i) => form.append(`input_image_${i}`, new Blob([r.data], { type: r.type || 'image/jpeg' }), `ref${i}.${extFor(r.type)}`));
+      const body = new Response(form);
+      const out = await withTimeout(env.AI.run(model, { multipart: { body: body.body, contentType: body.headers.get('content-type') } }), 60000, 'image');
+      if (!out?.image) throw new Error('no image in response');
+      const data = base64ToBytes(out.image);
+      return { type: imageType(data), data };
+    };
+    try { return await (trace ? trace.step('image2', run) : run()); }
+    catch (err) { console.warn('FLUX.2 failed, falling back:', err.message); }
+  }
+  return paintScene(env, { prompt }, premium, trace);
+}
+
+// Reference prompt text: "image 0 is Mina, image 1 is Joon".
+export function refNote(names) {
+  return names.length ? `Keep each person's face, hair and look exactly as in the reference images: ${names.map((n, i) => `image ${i} is ${n}`).join(', ')}. ` : '';
+}
+
+// A head-and-shoulders portrait, small enough to be used as a reference for later pictures.
+export const paintHeadshot = (env, { name, look, style, extra = '' }, premium, trace) =>
+  paint(env, { prompt: `Head-and-shoulders portrait of ${name}: ${look}. ${extra}Facing the viewer, soft natural light, plain softly blurred background. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.cinematic}. Fully clothed. No text, no letters, no watermark.`, width: 496, height: 496 }, premium, trace);
+
+// One picture per scene with FLUX.1 schnell (square). Returns null if the image service is out
+// of quota (the app then shows its procedural art for that scene).
 export async function paintScene(env, { visual, style, genre, prompt }, premium, trace) {
   if (env.MOCK_AI) return { type: 'image/png', data: MOCK_PNG() };
   const run = async () => {
@@ -219,7 +273,8 @@ export async function paintScene(env, { visual, style, genre, prompt }, premium,
       steps: Number(premium ? env.PREMIUM_IMAGE_STEPS : env.FREE_IMAGE_STEPS),
     }), 40000, 'image');
     if (!out?.image) throw new Error('no image in response');
-    return { type: 'image/jpeg', data: base64ToBytes(out.image) };
+    const data = base64ToBytes(out.image);
+    return { type: imageType(data), data };
   };
   for (let attempt = 1; attempt <= 2; attempt++) {
     try { return await (trace ? trace.step('image', run) : run()); }
@@ -257,6 +312,7 @@ function mockStory({ prompt, scenes }) {
   return {
     title: `Mock: ${prompt.slice(0, 40)}`,
     titleEn: `Mock: ${prompt.slice(0, 40)}`,
+    cast: [{ name: 'Lumi', look: 'mock' }],
     scenes: Array.from({ length: scenes }, (_, i) => ({ text: `Scene ${i + 1} about ${prompt}`, en: `Scene ${i + 1}`, visual: 'mock' })),
   };
 }

@@ -210,6 +210,10 @@ async function test(name, fn) {
       await ana.waitForURL(/#\/drama\/d-/, { timeout: 20000 });
       dramaId = ana.url().split('/drama/')[1].split('?')[0];
       await ana.waitForTimeout(800);
+      assert.ok(await ana.locator('.intro-card .intro-person').count() >= 2, 'episode 1 introduces the cast');
+      await shot(ana, 'drama-intro');
+      await ana.click('[data-act=watch]');
+      await ana.waitForTimeout(300);
       assert.ok((await ana.textContent('.subs .line')).length > 0, 'subtitle shown');
       assert.equal(await ana.locator('.episodes li').count(), 6, 'six planned episodes');
       assert.equal(await ana.locator('.episodes li.locked').count(), 5);
@@ -240,6 +244,7 @@ async function test(name, fn) {
     await test('sample drama plays offline-style with character voices off', async () => {
       const p = await person('sample', { device: 'Desktop Chrome' });
       await go(p, '#/drama/drama-tidewater');
+      await p.click('[data-act=watch]');
       await p.click('[data-act=voice]');
       const first = await p.textContent('.subs .line');
       await p.click('.tap.next');
@@ -270,6 +275,33 @@ async function test(name, fn) {
       const prof = await (await fetch(`${API}/api/profile`, { headers: { Authorization: `Bearer ${await signToken('e2eDee000000000000000001', 'dee@example.com')}` } })).json();
       assert.equal(prof.profile.username, 'dee_writes');
       assert.equal(prof.profile.prefs.spicy, true);
+      // Profile: bio, link, socials, picture upload, public page.
+      await go(p, '#/profile/edit');
+      await p.fill('textarea[name=bio]', 'Midnight romances and cosy mysteries');
+      await p.fill('input[name=link]', 'dee.example.com');
+      await p.fill('input[name=tiktok]', '@dee.reads');
+      await p.fill('input[name=instagram]', 'dee_ig');
+      const png = path.join(OUT, 'avatar-src.png');
+      await p.screenshot({ path: png, clip: { x: 0, y: 0, width: 200, height: 200 } });
+      await p.setInputFiles('[data-act=upload]', png);
+      await p.waitForFunction(() => document.querySelector('.avatar-now img'), null, { timeout: 10000 });
+      await shot(p, 'profile-edit');
+      await noSideScroll(p, 'profile edit');
+      await p.click('#profile-form button[type=submit]');
+      await p.waitForURL(/#\/me/);
+      await p.waitForTimeout(400);
+      assert.match(await p.textContent('.profile-head .bio'), /Midnight romances/);
+      assert.equal(await p.getAttribute('.bio-link', 'href'), 'https://dee.example.com/');
+      assert.equal(await p.locator('.profile-head a.social').count(), 2);
+      assert.ok(await p.locator('.profile-head img.avatar-img').count() === 1, 'picture shows');
+      await shot(p, 'me');
+      const viewer = await person('viewer', { device: 'iPhone SE' });
+      await go(viewer, '#/u/dee_writes');
+      await viewer.waitForTimeout(800);
+      assert.match(await viewer.textContent('.profile-head'), /dee_writes/);
+      await shot(viewer, 'public-profile');
+      await noSideScroll(viewer, 'public profile');
+      await viewer.context().close();
       await go(p, '#/me');
       assert.ok(await p.locator('[data-act=delete]').count() === 1, 'account can be deleted in the app');
       await shot(p, 'me');
@@ -280,7 +312,7 @@ async function test(name, fn) {
     await test('every main screen fits phones, tablets and desktops', async () => {
       for (const device of ['iPhone SE', 'Pixel 7', 'Galaxy S9+', 'iPad Mini', 'Desktop Chrome']) {
         const p = await person(`fit-${device.replace(/\W+/g, '')}`, { device });
-        for (const hash of ['#/', '#/foryou', '#/explore', '#/create', '#/drama/new', '#/chats', '#/me', '#/premium', '#/drama/drama-cartas', '#/story/europa']) {
+        for (const hash of ['#/', '#/foryou', '#/explore', '#/create', '#/drama/new', '#/chats', '#/me', '#/premium', '#/drama/drama-cartas', '#/story/europa', '#/profile/edit']) {
           await go(p, hash);
           await noSideScroll(p, hash);
         }

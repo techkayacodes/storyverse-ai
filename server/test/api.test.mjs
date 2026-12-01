@@ -364,6 +364,50 @@ try {
     assert.equal((await call(`/api/stories/${s.id}`, { auth: carol })).status, 404);
   });
 
+  await test('stories and dramas paint a portrait per character, reused in every scene', async () => {
+    const s = (await (await call('/api/stories', { user: premium, body: { prompt: 'a fox and an owl run a night bakery', lang: 'en', scenes: 3, public: false } })).json()).story;
+    assert.ok(s.cast.length >= 1 && s.cast[0].image.includes(`/media/${s.id}/cast-0`), 'story cast portrait');
+    assert.equal(s.cast[0].ref, undefined, 'portrait bytes are not sent');
+    const d = (await (await call('/api/dramas', { user: premium, body: { prompt: 'rival chefs', lang: 'en', public: false } })).json()).drama;
+    assert.ok(d.cast.every((c) => c.image?.includes(`/media/${d.id}/cast-`)), 'drama cast portraits');
+    assert.ok(d.plan[0].summary && d.plan[0].summaryEn, 'episode summaries in both languages');
+    const pic = await call(d.cast[0].image.replace(/^https?:\/\/[^/]+/, ''));
+    assert.equal(pic.status, 200);
+  });
+
+  await test('profiles: bio, link, social handles, profile picture and a public page', async () => {
+    const erin = await token('erinUid0000000000000000005');
+    let r = await call('/api/profile', { auth: erin, body: { username: 'erin_tells', birthYear: 1992, bio: 'I write midnight romances ✨', link: 'erin.example.com/books',
+      socials: { tiktok: '@erin.tells', instagram: 'https://www.instagram.com/erin_ig/', x: 'bad handle!' } } });
+    assert.equal(r.status, 200);
+    const { profile } = await r.json();
+    assert.equal(profile.link, 'https://erin.example.com/books');
+    assert.deepEqual(profile.socials, { tiktok: 'erin.tells', instagram: 'erin_ig' });
+    assert.equal((await call('/api/profile', { auth: erin, body: { link: 'javascript:alert(1)' } })).status, 400);
+    // Upload a picture (a tiny PNG), then have AI make one.
+    const png = Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'), Buffer.alloc(120)]).toString('base64');
+    r = await call('/api/profile/avatar', { auth: erin, body: { image: `data:image/png;base64,${png}` } });
+    assert.equal(r.status, 200);
+    const up = (await r.json()).profile.avatar;
+    assert.match(up, /\/media\/p-[a-f0-9]{16}\/avatar-\d+\.png$/);
+    assert.equal((await call(up.replace(/^https?:\/\/[^/]+/, ''))).status, 200);
+    assert.equal((await call('/api/profile/avatar', { auth: erin, body: { image: 'bm90IGFuIGltYWdl' } })).status, 400);
+    r = await call('/api/profile/avatar', { auth: erin, body: { describe: 'curly red hair, green scarf', style: 'anime' } });
+    assert.equal(r.status, 200);
+    assert.notEqual((await r.json()).profile.avatar, up);
+    assert.equal((await call('/api/profile/avatar', { user: free, body: { describe: 'x' } })).status, 403, 'guests have no profile picture');
+    // Their public page lists their public stories.
+    const st = (await (await call('/api/stories', { auth: erin, body: { prompt: 'a midnight train', lang: 'en', scenes: 3 } })).json()).story;
+    const pageRes = await (await call('/api/users/Erin_Tells', { user: free })).json();
+    assert.equal(pageRes.user.username, 'erin_tells');
+    assert.equal(pageRes.user.bio, 'I write midnight romances ✨');
+    assert.deepEqual(pageRes.user.socials, { tiktok: 'erin.tells', instagram: 'erin_ig' });
+    assert.ok(pageRes.user.avatar);
+    assert.equal(pageRes.user.me, false);
+    assert.ok(pageRes.items.some((x) => x.id === st.id));
+    assert.equal((await call('/api/users/nobody_here', { user: free })).status, 404);
+  });
+
   await test('rejects bad input', async () => {
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: '', lang: 'en' } })).status, 400);
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: 'x', lang: 'xx' } })).status, 400);

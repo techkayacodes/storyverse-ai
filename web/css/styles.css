@@ -726,3 +726,167 @@ html { overflow-x: hidden; }
 .link-btn.danger { color: #ff8a8a; }
 /* Keep the gender filter readable on small phones: the search box gives way instead. */
 .explore-top > .gender { flex: 0 0 auto; max-inline-size: 45vw; padding-inline: 12px; }
+
+/* =====================================================================================
+   Storyverse 0.7 look: literary and cinematic.
+   - Titles of stories, dramas and pages are set in Fraunces (a book serif), so the app reads
+     like a place for stories rather than generic app chrome. Everything else is Manrope.
+   - Ink background, warm rose for actions, gold only for Premium.
+   - Anything written over a picture sits on a solid plate so it's always readable.
+   ===================================================================================== */
+:root {
+  --bg: #0e0b13;
+  --bg-2: #15111c;
+  --surface: rgba(255, 244, 250, 0.05);
+  --surface-solid: #1c1724;
+  --surface-2: rgba(255, 244, 250, 0.09);
+  --line: rgba(255, 240, 248, 0.1);
+  --line-strong: rgba(255, 240, 248, 0.2);
+  --text: #f7f2f8;
+  --muted: #b3a9bd;
+  --accent: #f27ba8;
+  --accent-2: #ff9cc2;
+  --ink-on-accent: #24101a;
+  --gold: #e9c07a;
+  --grad: linear-gradient(135deg, #f27ba8, #b77cf2);
+  --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, "Noto Serif", serif;
+  --font: "Manrope", system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Arabic", "Noto Sans Devanagari",
+          "Noto Sans Bengali", "Noto Sans CJK SC", "Hiragino Sans", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body {
+  background: radial-gradient(1100px 520px at 50% -18%, rgba(242, 123, 168, 0.13), transparent 62%), var(--bg);
+  background-attachment: fixed;
+  font-feature-settings: "ss01";
+}
+h1, h2, .story-info h1, .slide-txt strong, .slide-info h2, .card-body h3, .end-card h2, .profile-head h1 {
+  font-family: var(--serif);
+  font-optical-sizing: auto;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+h1 { line-height: 1.1; }
+.section-head h2 { font-size: 1.3rem; }
+.eyebrow { letter-spacing: 0.02em; text-transform: none; font-weight: 700; color: var(--accent-2); }
+
+/* Buttons: solid rose with dark ink reads better than a gradient with white text. */
+.btn.primary { background: var(--accent); color: var(--ink-on-accent); box-shadow: 0 10px 28px -14px rgba(242, 123, 168, 0.9); font-weight: 750; }
+.btn.primary:hover { background: var(--accent-2); }
+.btn { font-weight: 650; }
+.logo { background: var(--grad); }
+
+/* Cards: the picture is the card; the title sits on a gradient that keeps it readable. */
+.card { border-radius: 16px; box-shadow: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 18px 40px -26px rgba(0, 0, 0, 0.9); }
+.card-body { background: linear-gradient(transparent, rgba(8, 6, 12, 0.92) 55%); padding-block-start: 48px; }
+.card-body h3 { font-size: clamp(1rem, 2.3vw, 1.14rem); line-height: 1.2; }
+.card-meta { color: #e4dbea; }
+.badge { background: rgba(8, 6, 12, 0.62); font-weight: 700; }
+.drama-badge { background: var(--accent); color: var(--ink-on-accent); }
+
+/* ---------- words over pictures ---------- */
+.caption, .subs {
+  background: linear-gradient(transparent, rgba(6, 4, 10, 0.55) 35%, rgba(6, 4, 10, 0.9));
+  padding-inline: 14px;
+}
+.caption-text, .subs .line {
+  font-family: var(--font);
+  font-size: clamp(1.08rem, 2.6vh, 1.32rem);
+  font-weight: 700;
+  line-height: 1.45;
+  color: #fff;
+  text-shadow: none;
+}
+.subs .line, .caption-text {
+  display: inline-block;
+  max-inline-size: 34ch;
+  padding: 10px 16px;
+  border-radius: 14px;
+  background: rgba(10, 7, 14, 0.78);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.8);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.caption { text-align: center; }
+.subs .line.narration {
+  font-family: var(--serif);
+  font-style: italic;
+  font-weight: 550;
+  color: #f3e7c9;
+  background: rgba(30, 22, 12, 0.72);
+}
+.subs .line-en, .caption-en {
+  display: inline-block; max-inline-size: 36ch; margin: 6px auto 0; padding: 4px 12px; border-radius: 10px;
+  background: rgba(10, 7, 14, 0.6); color: #e9e2f2; font-style: normal; font-size: 0.92rem;
+}
+.subs .who {
+  display: inline-flex; align-items: center; gap: 8px; padding: 3px 12px 3px 3px; font-size: 0.86rem; font-weight: 800;
+  background: rgba(10, 7, 14, 0.82); color: var(--c, var(--accent)); border: 1.5px solid var(--c, var(--accent));
+}
+.subs .who img { inline-size: 26px; block-size: 26px; border-radius: 50%; object-fit: cover; }
+.subs .who.no-face { padding-inline-start: 12px; }
+
+/* ---------- chat ---------- */
+.msg { font-size: 1.02rem; line-height: 1.6; }
+.msg.them { background: rgba(18, 14, 24, 0.94); border-color: rgba(255, 240, 248, 0.1); color: #f7f2f8; }
+.msg em { color: #f0c9dc; font-style: italic; }
+.msg.me { background: var(--accent); color: var(--ink-on-accent); font-weight: 600; }
+.msg.me em { color: #4a1830; }
+
+/* Drama: the card before each episode, and faces for the cast. */
+.intro-card {
+  position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px;
+  padding: 28px 22px 30px; text-align: start;
+  background: linear-gradient(rgba(10, 7, 14, 0.25), rgba(10, 7, 14, 0.78) 38%, rgba(10, 7, 14, 0.96));
+}
+.intro-card h2 { margin: 0; font-size: clamp(1.6rem, 4.4vh, 2.2rem); line-height: 1.08; }
+.intro-ep { margin: 0; font-weight: 800; color: var(--accent-2); font-variant-numeric: tabular-nums; }
+.intro-about { margin: 0; font-size: 1.05rem; line-height: 1.5; color: #f3ecf6; max-inline-size: 40ch; }
+.intro-en { margin: 0; color: var(--muted); font-size: 0.92rem; }
+.intro-cast { display: flex; gap: 14px; overflow-x: auto; padding-block: 6px 4px; scrollbar-width: none; }
+.intro-person { flex: 0 0 auto; inline-size: 76px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
+.intro-person .face { border: 2px solid var(--c); }
+.intro-person b { font-size: 0.86rem; line-height: 1.15; }
+.intro-person small { color: var(--muted); font-size: 0.72rem; line-height: 1.2; }
+.intro-card .btn { align-self: stretch; margin-block-start: 6px; }
+.face { border-radius: 50%; object-fit: cover; flex: 0 0 auto; background: var(--surface-solid); }
+.face.initial { display: grid; place-items: center; font-weight: 800; color: var(--ink-on-accent); background: var(--c); font-size: 1.1em; }
+.cast-chip { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; }
+.cast-chip > span { display: flex; flex-direction: column; line-height: 1.15; }
+
+/* ---------- profiles ---------- */
+.profile-head { display: flex; gap: 18px; align-items: flex-start; margin-block: 8px 18px; }
+.profile-id { min-inline-size: 0; flex: 1; }
+.profile-head h1 { margin: 4px 0 0; font-size: clamp(1.5rem, 5vw, 2rem); overflow-wrap: anywhere; }
+.handle { margin: 2px 0 0; color: var(--muted); font-weight: 650; }
+.bio { margin: 10px 0 0; max-inline-size: 46ch; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
+.links { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-block-start: 12px; }
+.bio-link { font-weight: 700; color: var(--accent-2); text-decoration: none; max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bio-link:hover { text-decoration: underline; }
+.social {
+  display: inline-grid; place-items: center; inline-size: 36px; block-size: 36px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--line);
+}
+.social svg { inline-size: 18px; block-size: 18px; }
+a.social:hover { border-color: var(--accent); color: var(--accent-2); }
+.profile-head .actions { margin-block-start: 14px; flex-wrap: wrap; }
+.avatar-img { border-radius: 50%; object-fit: cover; flex: 0 0 auto; border: 2px solid var(--line-strong); background: var(--surface-solid); }
+.avatar-img.initial { display: grid; place-items: center; font-family: var(--serif); font-weight: 700; color: var(--ink-on-accent); background: var(--accent); border-color: transparent; }
+.avatar-panel { display: grid; gap: 14px; justify-items: center; text-align: center; }
+.avatar-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.avatar-actions label.btn { cursor: pointer; }
+.ai-avatar { inline-size: 100%; display: grid; gap: 12px; text-align: start; }
+.socials-edit { display: grid; gap: 10px; border: 0; padding: 0; margin: 0; }
+.social-row { display: flex; align-items: center; gap: 8px; }
+.social-row .at { color: var(--muted); font-weight: 700; }
+.social-row input { flex: 1; min-inline-size: 0; }
+.meta a { color: inherit; font-weight: 700; text-decoration: none; }
+.meta a:hover { color: var(--accent-2); }
+@media (max-width: 520px) {
+  .profile-head { flex-direction: column; align-items: center; text-align: center; }
+  .profile-head .links, .profile-head .actions { justify-content: center; }
+  .bio { margin-inline: auto; }
+}
+.profile-edit .field input, .social-row input {
+  inline-size: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line-strong); background: rgba(0, 0, 0, 0.3); font-size: 1rem;
+}
+.profile-edit .field input:focus, .social-row input:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242, 123, 168, 0.28); }
+.player.intro-open .subs, .player.intro-open .dock, .player.intro-open .ep-tag { visibility: hidden; }

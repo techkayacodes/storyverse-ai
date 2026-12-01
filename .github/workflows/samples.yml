@@ -1,0 +1,41 @@
+# Makes the app's sample stories, dramas and character portraits with the real AI, using the live
+# API, and commits them to web/js/samples-gen.js. Runs when the sample plan or the script changes,
+# or by hand. It picks up where it left off, so if the daily picture allowance runs out, run it again
+# the next day (Actions > Samples > Run workflow).
+name: Samples
+
+on:
+  push:
+    branches: ['claude/**']
+    paths: ['scripts/samples/**', 'scripts/make-samples.mjs', '.github/workflows/samples.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: samples-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Make samples
+        env:
+          API_BASE: https://storyverse-api.kayaswork.workers.dev
+        run: node scripts/make-samples.mjs
+      - name: Save them
+        if: always()
+        run: |
+          git config user.name "storyverse-bot"
+          git config user.email "storyverse-bot@users.noreply.github.com"
+          git add web/js/samples-gen.js
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git commit -m "Sample stories, dramas and portraits made with the AI"
+          for i in 1 2 3; do git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}" && break; sleep 5; done

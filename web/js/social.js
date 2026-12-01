@@ -4,6 +4,7 @@ import { t, currentLanguage, getLanguage, LANGUAGES, formatNumber } from './i18n
 import { buildScene, drawScene, fitCanvas, getImage, drawPicture } from './scene.js';
 import { esc, allStories, findStory, animate, onCleanup, onRedraw, sceneFor, STYLES, hrefFor } from './ui.js';
 import { likeOnServer, blockedCount, unblockAll } from './community.js';
+import { profileHeader, myProfile } from './profile.js';
 import { speak as speakText, stopSpeaking } from './platform.js';
 import { userId, getPlan, hasBackend } from './account.js';
 import {
@@ -745,8 +746,10 @@ export function profileView(view, ctx) {
   const chats = myCharacters().filter((c) => c.last).length;
   const stories = ctx.myStories();
   const name = displayName();
+  const signedIn = !!currentUser() && !!getPrefs().username;
   view.innerHTML = `
     <section class="me">
+      ${signedIn ? profileHeader(myProfile(), { actions: `<a class="btn primary" href="#/profile/edit">${esc(t('profile.edit'))}</a><a class="btn" href="#/u/${esc(getPrefs().username)}">${esc(t('profile.viewPublic'))}</a><button class="btn" data-act="share-profile">↗ ${esc(t('story.share'))}</button>` }) : `
       <div class="me-head">
         <span class="avatar big">${esc(initial(name || 'S'))}</span>
         <div>
@@ -754,6 +757,7 @@ export function profileView(view, ctx) {
           <button class="code-chip" data-act="copy" title="${esc(t('premium.code'))}">ID: ${esc(userId().slice(0, 14))}… ⧉</button>
         </div>
       </div>
+      ${authConfigured() ? `<p class="note">${esc(t('profile.guestHint'))}</p>` : ''}`}
       <div class="stats">
         <div><strong>${formatNumber(stories.length)}</strong><span>${esc(t('me.stories'))}</span></div>
         <div><strong>${formatNumber(mine.length)}</strong><span>${esc(t('discover.characters'))}</span></div>
@@ -772,9 +776,13 @@ export function profileView(view, ctx) {
     </section>`;
   wireCharacterCards(view);
   ctx.wireCards(view);
-  view.querySelector('.name-input').addEventListener('change', (e) => { setDisplayName(e.target.value.trim()); view.querySelector('.avatar.big').textContent = initial(e.target.value || 'S'); });
+  view.querySelector('[data-act=share-profile]')?.addEventListener('click', async (e) => {
+    const url = `https://storyverse.kayaswork.workers.dev/#/u/${getPrefs().username}`;
+    try { if (navigator.share) await navigator.share({ title: 'Storyverse', url }); else { await navigator.clipboard.writeText(url); e.currentTarget.textContent = t('story.linkCopied'); } } catch { /* cancelled */ }
+  });
+  view.querySelector('.name-input')?.addEventListener('change', (e) => { setDisplayName(e.target.value.trim()); view.querySelector('.avatar.big').textContent = initial(e.target.value || 'S'); });
   view.querySelector('[name=persona]').addEventListener('change', (e) => setDefaultPersona(e.target.value.trim()));
-  view.querySelector('[data-act=copy]').addEventListener('click', async (e) => {
+  view.querySelector('[data-act=copy]')?.addEventListener('click', async (e) => {
     const btn = e.currentTarget;
     try { await navigator.clipboard.writeText(userId()); btn.textContent = t('premium.copied'); } catch { /* blocked */ }
   });

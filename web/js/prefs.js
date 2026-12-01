@@ -60,7 +60,8 @@ export async function loadProfile() {
   if (!currentUser()) return null;
   const { profile } = await api('/api/profile');
   if (profile) {
-    setPrefs({ name: profile.name || '', username: profile.username || '', birthYear: profile.birthYear ?? null, ...profile.prefs });
+    setPrefs({ name: profile.name || '', username: profile.username || '', birthYear: profile.birthYear ?? null, ...profile.prefs,
+      bio: profile.bio || '', link: profile.link || '', socials: profile.socials || {}, avatar: profile.avatar || null });
     if (profile.prefs?.categories?.length) setOnboarded(true);
   }
   return profile;

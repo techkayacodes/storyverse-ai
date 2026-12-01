@@ -4,6 +4,7 @@ import { SAMPLE_STORIES } from './stories.js';
 import { esc, ICON, GENRES, STYLES, loadMine, saveMine, allStories, findStory, animate, onCleanup, onRedraw, redrawAll, resetView, sceneFor, hrefFor } from './ui.js';
 import { refreshCommunity, fetchStory, remember, deleteItem, forget, likeOnServer, isLikedOnServer, ITEM_ID, blockCreator } from './community.js';
 import { dramaView, newDramaView } from './dramaview.js';
+import { editProfileView, publicProfileView } from './profile.js';
 import { generateStory, continueStory, reportStory, isDemo } from './providers.js';
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
@@ -462,7 +463,8 @@ function storyView(id) {
         <p class="eyebrow">${esc(t(`genre.${story.genre}`))} · ${esc(t(`style.${story.style}`))}</p>
         <h1 lang="${lang.code}" dir="${lang.dir}">${esc(story.title)}</h1>
         ${story.titleEn && story.titleEn !== story.title ? `<p class="card-sub" lang="en" dir="ltr">${esc(story.titleEn)}</p>` : ''}
-        <p class="meta">${esc(t('story.original', { lang: languageName(story.lang) }))}${story.author ? ` · ${esc(t('card.by', { name: story.author }))}` : ''}</p>
+        <p class="meta">${esc(t('story.original', { lang: languageName(story.lang) }))}${story.author ? ` · ${/^[a-z0-9_.]{3,24}$/.test(story.author) ? `<a href="#/u/${esc(story.author)}">${esc(t('card.by', { name: '@' + story.author }))}</a>` : esc(t('card.by', { name: story.author }))}` : ''}</p>
+        ${story.cast?.some((c) => c.image) ? `<div class="cast">${story.cast.map((c) => `<span class="cast-chip">${c.image ? `<img class="face" src="${esc(c.image)}" alt="" width="34" height="34">` : ''}<span><b>${esc(c.name)}</b></span></span>`).join('')}</div>` : ''}
         ${videoOk ? `<div class="actions"><button class="btn" data-act="video2">${ICON.video.replace('<svg', '<svg width="20" height="20"')} ${esc(t('story.saveVideo'))}</button></div>` : ''}
         <ol class="scene-list"></ol>
         <div class="actions">
@@ -745,6 +747,8 @@ function route() {
   else if (name === 'mine' || name === 'me') profileView(view, ctx);
   else if (name === 'premium') premiumView();
   else if (name === 'story' && id) storyView(id);
+  else if (name === 'profile' && id === 'edit') editProfileView(view, ctx);
+  else if (name === 'u' && id) publicProfileView(view, ctx, id);
   else if (name === 'drama' && id === 'new') newDramaView(view, ctx, params);
   else if (name === 'drama' && id) dramaView(view, ctx, id, params);
   else if (name === 'explore') exploreView(view, ctx, params);
