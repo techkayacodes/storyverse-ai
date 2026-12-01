@@ -740,6 +740,106 @@ export const GENERATED = {
      "image": "https://storyverse-api.kayaswork.workers.dev/media/s-af06042a1a7b4a349b65/cast-1.jpg"
     }
    ]
+  },
+  {
+   "key": "pt-2",
+   "id": "s-660db022f5674c3bafd2",
+   "lang": "pt",
+   "genre": "romance",
+   "style": "watercolor",
+   "prompt": "Two fado singers in Lisbon who can't stand each other must sing a duet at a wedding",
+   "romance": "mm",
+   "spicy": false,
+   "author": "Storyverse",
+   "likes": 0,
+   "createdAt": 1796103501855,
+   "title": "O Fado do Coração",
+   "titleEn": "The Fado of the Heart",
+   "scenes": [
+    {
+     "text": "Em Lisboa, o jovem cantor Diogo quer apenas brilhar sozinho no casamento do seu amigo, mas o destino obriga-o a cantar um fado em dueto com o seu rival, Tomás.",
+     "en": "In Lisbon, young singer Diogo just wants to shine alone at his friend's wedding, but fate forces him to sing a fado duet with his rival, Tomás.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/scene-0.jpg"
+    },
+    {
+     "text": "Nos ensaios na velha tasca da Alfama, as vozes dos dois rapazes chocam como ondas no cais e nenhum quer ceder o tom principal.",
+     "en": "During rehearsals in the old tavern of Alfama, the two boys' voices clash like waves on the dock and neither wants to yield the main tone.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/scene-1.jpg"
+    },
+    {
+     "text": "Durante a festa de casamento, as luzes douradas acendem-se e, ao olharem um para o outro nos olhos, a rivalidade transforma-se numa doce harmonia.",
+     "en": "During the wedding party, golden lights turn on and, as they look into each other's eyes, the rivalry turns into a sweet harmony.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/scene-2.jpg"
+    },
+    {
+     "text": "Com o último acorde da guitarra portuguesa, aplaudidos por todos, Diogo e Tomás sorriem e dão as mãos, descobrindo um novo amor na melodia.",
+     "en": "With the final chord of the Portuguese guitar, applauded by everyone, Diogo and Tomás smile and hold hands, discovering a new love in the melody.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/scene-3.jpg"
+    }
+   ],
+   "public": false,
+   "cast": [
+    {
+     "name": "Diogo",
+     "look": "Human teenage boy, 19 years old, expressive brown eyes, short curly dark hair, wearing a tailored vintage blue vest over a white shirt.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/cast-0.jpg"
+    },
+    {
+     "name": "Tomás",
+     "look": "Human teenage boy, 19 years old, bright hazel eyes, neatly combed wavy brown hair, wearing a sharp dark blazer with a red handkerchief.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-660db022f5674c3bafd2/cast-1.jpg"
+    }
+   ]
+  },
+  {
+   "key": "ru-1",
+   "id": "s-89e29b97a04c4c45948c",
+   "lang": "ru",
+   "genre": "fantasy",
+   "style": "storybook",
+   "prompt": "On the Trans-Siberian railway, a boy finds a carriage that only appears during snowstorms",
+   "romance": "none",
+   "spicy": false,
+   "author": "Storyverse",
+   "likes": 0,
+   "createdAt": 1796103521076,
+   "title": "Зимний вагон",
+   "titleEn": "The Winter Carriage",
+   "scenes": [
+    {
+     "text": "Девятилетний мальчик Петя едет с мамой в поезде по Транссибирской магистрали. Во время сильной метели он замечает в конце коридора необычную серебряную дверь, которой раньше не было.",
+     "en": "Nine-year-old boy Petya is traveling with his mom on the Trans-Siberian railway. During a heavy snowstorm, he notices an unusual silver door at the end of the corridor that wasn't there before.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/scene-0.jpg"
+    },
+    {
+     "text": "Петя осторожно открывает дверь и попадает в уютный вагон, наполненный светящимися снежинками и мягкими креслами из синего бархата. Там его встретает дружелюбный проводник со светящимся фонарем.",
+     "en": "Petya carefully opens the door and enters a cozy carriage filled with glowing snowflakes and soft blue velvet armchairs. There he is greeted by a friendly conductor with a glowing lantern.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/scene-1.jpg"
+    },
+    {
+     "text": "Проводник угощает Петю горячим чаем с мёдом из фарфоровой чашки и показывает волшебные узоры на окнах, которые оживают и рассказывают сказки о далёких лесах.",
+     "en": "The conductor treats Petya to hot tea with honey from a porcelain cup and shows magical patterns on the windows that come alive and tell fairy tales about distant forests.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/scene-2.jpg"
+    },
+    {
+     "text": "Когда метель за окном стихает, поезд снова замедляет ход, и Петя возвращается в свой вагон. В его руках остаётся маленькая снежинка, которая никогда не тает на ладони.",
+     "en": "When the snowstorm outside subsides, the train slows down again, and Petya returns to his carriage. In his hands remains a small snowflake that never melts on his palm.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/scene-3.jpg"
+    }
+   ],
+   "public": false,
+   "cast": [
+    {
+     "name": "Петя",
+     "look": "Human boy, 9 years old, round face, messy brown hair, wearing a cozy blue wool sweater.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/cast-0.jpg"
+    },
+    {
+     "name": "Проводник",
+     "look": "Kind older man, friendly smiling face, wearing a vintage blue railway uniform with silver buttons and a golden pocket watch.",
+     "image": "https://storyverse-api.kayaswork.workers.dev/media/s-89e29b97a04c4c45948c/cast-1.jpg"
+    }
+   ]
   }
  ],
  "dramas": [],
