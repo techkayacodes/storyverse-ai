@@ -61,9 +61,14 @@ jobs:
             await p.goto(`${process.env.SITE}/#/`);
             await p.waitForTimeout(4000);
             console.log('Discover cards:', await p.locator('.card').count(), '| dramas:', await p.locator('.drama-row .card').count());
-            await p.goto(`${process.env.SITE}/#/drama/drama-tidewater`);
+            // Open the first drama on Discover, start episode 1, and read the first line.
+            await p.click('.drama-row .card');
+            await p.waitForTimeout(2000);
+            console.log('Drama cast faces:', await p.locator('.intro-card img.face').count());
+            await p.click('[data-act=watch]');
             await p.waitForTimeout(1500);
             console.log('Drama subtitle:', await p.textContent('.subs .line'));
+            console.log('Scene picture loaded:', await p.evaluate(() => [...document.images].some((i) => i.src.includes('/media/') && i.complete && i.naturalWidth > 0)));
             await p.goto(`${process.env.SITE}/#/welcome`);
             await p.waitForTimeout(1500);
             console.log('Sign-in buttons:', await p.locator('[data-provider], .social button, button:has-text("Google")').count());
