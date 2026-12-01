@@ -227,6 +227,7 @@
   "survey.languagesOnly": "{lang} 언어로 된 스토리만 표시됩니다. 언어는 언제든지 추가할 수 있어요.",
   "survey.romanceTitle": "로맨스",
   "survey.romanceText": "어떤 사랑 이야기를 보고 싶으신가요?",
+  "survey.gendersTitle": "가장 관심 있는 캐릭터",
   "survey.ageTitle": "거의 다 됐어요",
   "survey.ageText": "연령대에 맞는 콘텐츠를 제공하기 위해 출생 연도를 입력받고 있어요. 다른 사람에게 공개되지 않습니다.",
   "survey.birthYear": "출생 연도",
