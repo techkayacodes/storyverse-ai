@@ -44,6 +44,18 @@ All versions are also on the [downloads page](https://github.com/techkayacodes/s
 
 Your stories are saved on your computer under **My stories**.
 
+## Your account and feed
+
+When you first open Storyverse you can sign up with email, or with Google, Apple or Microsoft, or just continue as a guest. A short survey asks:
+- your **top 5 kinds of stories**
+- your **languages**: choose only English and you'll only see English stories
+- the **romance** you like: straight, boys' love, girls' love, bisexual, or none
+- the **characters** you prefer
+
+Your home page and For You feed are then sorted for you, and keep learning from what you like. Use the dropdown at the top to switch between For you, Straight romance, Boys' love, Girls' love, Bi & LGBTQ+, Fantasy and Mystery.
+
+**🌶 Spicy mode (18+)** is optional, for adults with an account: steamier romance with more chemistry and tension. It still fades to black, with no explicit scenes or images.
+
 ## Free and Premium
 
 - **Watching stories is always unlimited.**

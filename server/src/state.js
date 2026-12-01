@@ -74,6 +74,14 @@ export class UserState extends DurableObject {
     return true;
   }
 
+  async releaseUsername(name, userId) {
+    if ((await this.ctx.storage.get(`name:${name}`)) === userId) await this.ctx.storage.delete(`name:${name}`);
+  }
+
+  async deleteProfile() {
+    await this.ctx.storage.delete('profile');
+  }
+
   async usernameOwner(name) {
     return (await this.ctx.storage.get(`name:${name}`)) || null;
   }

@@ -18,6 +18,7 @@
 //   POST /api/profile                 save name, username, birth year and preferences
 //   GET  /api/username/:name          is this username free?
 //   POST /api/account/claim           move a guest's stories and characters into the account
+//   POST /api/account/delete          delete the account's profile and free its username
 //   GET  /api/admin/reports           moderation queue (needs ADMIN_TOKEN)
 //   GET  /media/:storyId/:file        pictures and audio
 //
@@ -284,6 +285,17 @@ async function usernameFree(env, userId, name) {
   return json({ available: !owner || owner === userId });
 }
 
+// Deleting an account removes the profile and frees the username. (The app also deletes the
+// Firebase sign-in itself.) Required by the App Store for apps that let people sign up.
+async function deleteAccount(env, userId) {
+  if (!isAccount(userId)) return fail(403, 'account_required');
+  const store = profileStub(env, userId);
+  const prof = await store.getProfile();
+  if (prof?.username) await userStub(env, '__usernames__').releaseUsername(prof.username, userId);
+  await store.deleteProfile();
+  return json({ ok: true });
+}
+
 // After signing up, the app hands over what the person made as a guest.
 async function claim(req, env, userId) {
   if (!isAccount(userId)) return fail(403, 'account_required');
@@ -353,7 +365,7 @@ async function createCharacter(req, env, userId) {
   const style = STYLES.includes(body.style) ? body.style : 'anime';
   const c = cleanCharacter(body);
   if (!body.name || (!c.personality && !c.tagline)) return fail(400, 'bad_input');
-  c.spicy = body.spicy === true && !body.seedId && (await spicyAllowed(env, userId));
+  c.spicy = body.spicy === true && (await spicyAllowed(env, userId));
 
   // Starting a chat with one of the app's sample characters makes a private copy without
   // a portrait (the app has its own art for those), so it costs nothing.
@@ -510,6 +522,7 @@ export default {
       if (url.pathname === '/api/profile' && req.method === 'POST') return await saveProfile(req, env, userId);
       if (parts[0] === 'api' && parts[1] === 'username' && parts.length === 3 && req.method === 'GET') return await usernameFree(env, userId, decodeURIComponent(parts[2]));
       if (url.pathname === '/api/account/claim' && req.method === 'POST') return await claim(req, env, userId);
+      if (url.pathname === '/api/account/delete' && req.method === 'POST') return await deleteAccount(env, userId);
 
       if (url.pathname === '/api/me' && req.method === 'GET') {
         const p = await plan(env, userId, { fresh: url.searchParams.has('refresh') });

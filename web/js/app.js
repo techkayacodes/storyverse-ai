@@ -6,8 +6,13 @@ import { generateStory, continueStory, reportStory, isDemo } from './providers.j
 import { getPlan, getOffers, buy, restore, manageLink, userId, setUserId, hasBackend, adsSupported, watchAd } from './account.js';
 import { speak as speakText, stopSpeaking, registerServiceWorker, setupNativeShell } from './platform.js';
 import { canRecordVideo, recordStory, saveBlob, pictureBlob, fileNameFor } from './video.js';
-import { discoverView, exploreView, feedView, chatsView, chatView, characterView, newCharacterView, profileView, openCreateSheet, chatWithStory } from './social.js';
+import { discoverView, exploreView, feedView, chatsView, chatView, characterView, newCharacterView, profileView, openCreateSheet, chatWithStory, romanceFields, romanceValues } from './social.js';
 import { promptIdeas } from './characters.js';
+import { welcomeView, signupView, loginView, verifyView, surveyView, usernameView } from './onboarding.js';
+import { initAuth, currentUser, needsVerification } from './auth.js';
+import { onboarded, loadProfile } from './prefs.js';
+
+const ONBOARDING = ['welcome', 'signup', 'login', 'verify', 'survey', 'username'];
 
 
 const view = document.getElementById('view');
@@ -142,6 +147,7 @@ function createView() {
             </select>
           </label>
         </div>
+        ${romanceFields()}
         <fieldset class="field">
           <legend>${esc(t('create.genre'))}</legend>
           <div class="chips">${GENRES.map((g, i) => `<label class="chip"><input type="radio" name="genre" value="${g}" ${i === 0 ? 'checked' : ''}><span>${esc(t(`genre.${g}`))}</span></label>`).join('')}</div>
@@ -172,7 +178,7 @@ function createView() {
   const ideasBox = form.querySelector('.ideas');
   async function loadIdeas() {
     ideasBox.innerHTML = `<span class="note">${esc(t('ads.loading').replace(/…$/, ''))}…</span>`;
-    try { ideaList = await promptIdeas(form.elements.lang.value, 'story', form.elements.genre.value); } catch (err) { ideaList = []; showError(form, err); }
+    try { ideaList = await promptIdeas(form.elements.lang.value, 'story', form.elements.genre.value, romanceValues(form)); } catch (err) { ideaList = []; showError(form, err); }
     if (!ideaList.length) ideaList = FALLBACK_STORY_IDEAS;
     ideasBox.innerHTML = ideaList.map((x, i) => `<button type="button" class="idea" data-idea="${i}">${esc(x)}</button>`).join('');
     ideasBox.querySelectorAll('[data-idea]').forEach((b) => b.addEventListener('click', () => { form.elements.prompt.value = ideaList[Number(b.dataset.idea)]; }));
@@ -204,7 +210,7 @@ function createView() {
       const f = form.elements;
       const story = await generateStory({
         prompt: f.prompt.value, lang: f.lang.value, genre: f.genre.value,
-        style: f['style'].value, scenes: Number(f.scenes.value),
+        style: f['style'].value, scenes: Number(f.scenes.value), ...romanceValues(form),
       });
       saveMine([story, ...loadMine()]);
       overlay.close();
@@ -672,10 +678,20 @@ function route() {
   const name = nameRaw || '';
   const id = idRaw ? decodeURIComponent(idRaw) : '';
   const params = new URLSearchParams(query || '');
+  // First visit: welcome and survey before anything else. Signed in but email unconfirmed: confirm first.
+  if (!ONBOARDING.includes(name) && !onboarded()) { location.replace('#/welcome'); return; }
+  if (!ONBOARDING.includes(name) && needsVerification()) { location.replace('#/verify'); return; }
+  document.body.classList.toggle('onboarding', ONBOARDING.includes(name));
   document.body.classList.toggle('story-page', name === 'story');
   document.body.classList.toggle('feed-page', name === 'foryou');
   const ctx = { cardHTML, wireCards, showError, showGenerating, myStories: loadMine };
-  if (name === 'create') createView();
+  if (name === 'welcome') welcomeView(view);
+  else if (name === 'signup') signupView(view);
+  else if (name === 'login') loginView(view);
+  else if (name === 'verify') verifyView(view);
+  else if (name === 'survey') surveyView(view);
+  else if (name === 'username') usernameView(view);
+  else if (name === 'create') createView();
   else if (name === 'mine' || name === 'me') profileView(view, ctx);
   else if (name === 'premium') premiumView();
   else if (name === 'story' && id) storyView(id);
@@ -704,4 +720,7 @@ window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer
 setupNativeShell();
 registerServiceWorker();
 await setLanguage(detectLanguage());
+// Know who's signed in before showing anything; pick up their saved preferences.
+await initAuth();
+if (currentUser()) loadProfile().catch(() => {});
 route();

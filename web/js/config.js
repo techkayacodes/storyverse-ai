@@ -18,6 +18,18 @@ export const CONFIG = {
   admobRewardedAndroid: '',   // ca-app-pub-xxxxxxxxxxxxxxxx/yyyyyyyyyy
   admobRewardedIos: '',
 
+  // Firebase project settings for accounts (Firebase console > Project settings > Your apps >
+  // Web app > SDK setup and configuration). These are public values, not secrets.
+  // Leave apiKey empty to run with guest accounts only.
+  firebase: {
+    apiKey: '',
+    authDomain: '',      // your-project.firebaseapp.com
+    projectId: '',
+    appId: '',
+  },
+  // Which "Continue with…" buttons to show (each must be enabled in Firebase > Authentication).
+  socialSignIn: ['google', 'apple', 'microsoft'],
+
   // Where people manage or cancel a web subscription (RevenueCat customer portal link, optional).
   webManageLink: '',
 };

@@ -262,6 +262,12 @@ try {
     assert.equal((await (await call(`/api/characters/${c.id}`, { user: guest })).json()).character.mine, false);
   });
 
+  await test('deleting an account frees the username', async () => {
+    assert.equal((await call('/api/account/delete', { auth: alice, body: {} })).status, 200);
+    assert.equal((await (await call('/api/profile', { auth: alice })).json()).profile, null);
+    assert.equal((await (await call('/api/username/alice_reads', { auth: bob })).json()).available, true);
+  });
+
   await test('rejects bad input', async () => {
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: '', lang: 'en' } })).status, 400);
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: 'x', lang: 'xx' } })).status, 400);

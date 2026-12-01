@@ -5,11 +5,20 @@
 // (required by both stores); the website and desktop app use RevenueCat's web checkout.
 import { CONFIG } from './config.js';
 import { isNative, platform } from './platform.js';
+import { currentUser, idToken, onAuthChange } from './auth.js';
 
 const ID_KEY = 'storyverse.uid';
 let cachedId = null;
 
+// The ID the server and RevenueCat know you by: your account when signed in, otherwise this
+// install's random guest ID.
 export function userId() {
+  const u = currentUser();
+  if (u) return 'fb-' + u.uid.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60);
+  return installId();
+}
+
+export function installId() {
   if (cachedId) return cachedId;
   try { cachedId = localStorage.getItem(ID_KEY); } catch { /* storage blocked */ }
   if (!cachedId || !/^[A-Za-z0-9_-]{16,64}$/.test(cachedId)) {
@@ -34,9 +43,10 @@ export function setUserId(code) {
 export const hasBackend = () => !!CONFIG.apiBase;
 
 export async function api(path, { method = 'GET', body } = {}) {
+  const token = currentUser() ? await idToken() : null;
   const res = await fetch(CONFIG.apiBase.replace(/\/$/, '') + path, {
     method,
-    headers: { 'Content-Type': 'application/json', 'X-User-Id': userId() },
+    headers: { 'Content-Type': 'application/json', 'X-User-Id': installId(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = {};
@@ -169,3 +179,9 @@ export async function watchAd() {
   }
   return getPlan({ refresh: true });
 }
+
+// When someone signs in or out, forget the cached plan and tell RevenueCat who this is now.
+onAuthChange(() => {
+  plan = null;
+  if (configured && Purchases) Purchases.logIn({ appUserID: userId() }).catch(() => {});
+});
