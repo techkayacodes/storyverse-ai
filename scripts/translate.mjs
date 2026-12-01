@@ -47,9 +47,11 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== '
   for (let attempt = 1; attempt <= 5 && !out; attempt++) {
     try { out = await translate(lang, missing); }
     catch (err) {
-      if (!String(err.message).includes('429') || attempt === 5) { console.warn(`${lang}: failed (${err.message.slice(0, 120)})`); break; }
-      console.log(`${lang}: rate limited, waiting ${attempt * 20}s`);
-      await new Promise((r) => setTimeout(r, attempt * 20000));
+      // Retry rate limits (429) and the occasional malformed JSON reply; give up after 5 tries.
+      if (attempt === 5) { console.warn(`${lang}: failed (${err.message.slice(0, 120)})`); break; }
+      const wait = String(err.message).includes('429') ? attempt * 20 : 5;
+      console.log(`${lang}: ${String(err.message).includes('429') ? 'rate limited' : 'bad reply'}, retrying in ${wait}s`);
+      await new Promise((r) => setTimeout(r, wait * 1000));
     }
   }
   if (!out) continue;
