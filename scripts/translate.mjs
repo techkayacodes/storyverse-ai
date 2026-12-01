@@ -42,8 +42,17 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== '
   const dict = JSON.parse(readFileSync(path, 'utf8'));
   const missing = Object.entries(en).filter(([k]) => !(k in dict));
   if (!missing.length) { console.log(`${lang}: complete`); continue; }
+  // The free Gemini tier allows only a few requests a minute: wait and retry on 429.
   let out;
-  try { out = await translate(lang, missing); } catch (err) { console.warn(`${lang}: failed (${err.message})`); continue; }
+  for (let attempt = 1; attempt <= 5 && !out; attempt++) {
+    try { out = await translate(lang, missing); }
+    catch (err) {
+      if (!String(err.message).includes('429') || attempt === 5) { console.warn(`${lang}: failed (${err.message.slice(0, 120)})`); break; }
+      console.log(`${lang}: rate limited, waiting ${attempt * 20}s`);
+      await new Promise((r) => setTimeout(r, attempt * 20000));
+    }
+  }
+  if (!out) continue;
   let added = 0;
   for (const [k, v] of missing) {
     const tr = out[k];
@@ -54,5 +63,6 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json') && f !== '
   writeFileSync(path, JSON.stringify(ordered, null, 2) + '\n');
   total += added;
   console.log(`${lang}: added ${added} of ${missing.length}`);
+  await new Promise((r) => setTimeout(r, 6000)); // stay under the per-minute limit
 }
 console.log(`Done: ${total} strings added.`);
