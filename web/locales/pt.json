@@ -338,5 +338,12 @@
   "profile.likes": "Curtidas",
   "profile.nothingYet": "Nenhuma história pública ainda.",
   "profile.notFound": "Este perfil não existe.",
-  "profile.guestHint": "Crie uma conta para ter um perfil com foto, biografia e links."
+  "profile.guestHint": "Crie uma conta para ter um perfil com foto, biografia e links.",
+  "drama.film": "Episódio em filme {n}",
+  "drama.filming": "Filmando… {n} de {total} cenas prontas. Cada uma leva um ou dois minutos.",
+  "drama.filmDone": "Episódio filmado. Pressione play para assistir.",
+  "drama.filmSome": "{n} de {total} cenas foram filmadas. Tente novamente para o resto.",
+  "drama.filmPremium": "Vídeos reais fazem parte do Premium.",
+  "drama.filmLimit": "Isso é tudo por hoje nas filmagens. Tente novamente amanhã.",
+  "drama.filmOff": "As filmagens não estão disponíveis no momento."
 }

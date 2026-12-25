@@ -338,5 +338,12 @@
   "profile.likes": "Mga Like",
   "profile.nothingYet": "Wala pang pampublikong kuwento.",
   "profile.notFound": "Hindi umiiral ang profile na ito.",
-  "profile.guestHint": "Gumawa ng account para magkaroon ng profile na may larawan, bio, at mga link."
+  "profile.guestHint": "Gumawa ng account para magkaroon ng profile na may larawan, bio, at mga link.",
+  "drama.film": "Episode ng pelikula {n}",
+  "drama.filming": "Kumukunan… {n} sa {total} na eksena ang handa. Ang bawat isa ay tumatagal ng isa o dalawang minuto.",
+  "drama.filmDone": "Na-film na ang episode. Pindutin ang play para panoorin ito.",
+  "drama.filmSome": "{n} sa {total} na eksena ang na-film. Subukan ulit para sa natitira.",
+  "drama.filmPremium": "Ang totoong video ay bahagi ng Premium.",
+  "drama.filmLimit": "Tapos na ang pag-film para sa araw na ito. Subukan ulit bukas.",
+  "drama.filmOff": "Hindi available ang pag-film sa ngayon."
 }

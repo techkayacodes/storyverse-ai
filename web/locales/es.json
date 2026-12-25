@@ -338,5 +338,12 @@
   "profile.likes": "Me gusta",
   "profile.nothingYet": "Aún no hay historias públicas.",
   "profile.notFound": "Este perfil no existe.",
-  "profile.guestHint": "Crea una cuenta para tener un perfil con foto, biografía y enlaces."
+  "profile.guestHint": "Crea una cuenta para tener un perfil con foto, biografía y enlaces.",
+  "drama.film": "Episodio de película {n}",
+  "drama.filming": "Filmando… {n} de {total} escenas listas. Cada una toma uno o dos minutos.",
+  "drama.filmDone": "Episodio filmado. Pulsa reproducir para verlo.",
+  "drama.filmSome": "Se filmaron {n} de {total} escenas. Inténtalo de nuevo para el resto.",
+  "drama.filmPremium": "El video real es parte de Premium.",
+  "drama.filmLimit": "Eso es todo por hoy. Inténtalo de nuevo mañana.",
+  "drama.filmOff": "La filmación no está disponible en este momento."
 }

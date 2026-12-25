@@ -338,5 +338,12 @@
   "profile.likes": "Gefällt mir",
   "profile.nothingYet": "Noch keine öffentlichen Geschichten.",
   "profile.notFound": "Dieses Profil existiert nicht.",
-  "profile.guestHint": "Erstelle ein Konto, um ein Profil mit Bild, Bio und Links zu erhalten."
+  "profile.guestHint": "Erstelle ein Konto, um ein Profil mit Bild, Bio und Links zu erhalten.",
+  "drama.film": "Film-Episode {n}",
+  "drama.filming": "Wird gedreht… {n} von {total} Szenen bereit. Jede dauert ein bis zwei Minuten.",
+  "drama.filmDone": "Episode gedreht. Drücke auf Wiedergabe, um sie anzusehen.",
+  "drama.filmSome": "{n} von {total} Szenen wurden gedreht. Versuche es für den Rest erneut.",
+  "drama.filmPremium": "Echte Videos sind Teil von Premium.",
+  "drama.filmLimit": "Das waren alle Dreharbeiten für heute. Versuche es morgen wieder.",
+  "drama.filmOff": "Dreharbeiten sind im Moment nicht verfügbar."
 }

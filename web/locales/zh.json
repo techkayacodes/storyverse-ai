@@ -338,5 +338,12 @@
   "profile.likes": "获赞",
   "profile.nothingYet": "暂无公开的故事。",
   "profile.notFound": "该用户不存在。",
-  "profile.guestHint": "注册账号即可拥有包含头像、简介和链接的个人主页。"
+  "profile.guestHint": "注册账号即可拥有包含头像、简介和链接的个人主页。",
+  "drama.film": "影视剧集 {n}",
+  "drama.filming": "正在拍摄中… 已就绪 {n}/{total} 个场景。每个场景需要一两分钟。",
+  "drama.filmDone": "剧集已拍摄完成。点击播放即可观看。",
+  "drama.filmSome": "已拍摄 {n}/{total} 个场景。请重试以完成其余部分。",
+  "drama.filmPremium": "真实视频为高级版专属内容。",
+  "drama.filmLimit": "今天的拍摄额度已用完。请明天再试。",
+  "drama.filmOff": "当前暂不支持拍摄。"
 }

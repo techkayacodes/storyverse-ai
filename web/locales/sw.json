@@ -338,5 +338,12 @@
   "profile.likes": "Zilizopendwa",
   "profile.nothingYet": "Hakuna hadithi za umma bado.",
   "profile.notFound": "Wasifu huu haupo.",
-  "profile.guestHint": "Fungua akaunti ili uwe na wasifu wenye picha, maelezo na viungo."
+  "profile.guestHint": "Fungua akaunti ili uwe na wasifu wenye picha, maelezo na viungo.",
+  "drama.film": "Kipindi cha filamu {n}",
+  "drama.filming": "Inarekodi… {n} kati ya {total} za eneo tayari. Kila moja inachukua dakika moja au mbili.",
+  "drama.filmDone": "Kipindi kimeshughulikiwa. Bonyezacheza ili kutazama.",
+  "drama.filmSome": "Maeneo {n} kati ya {total} yamerekodiwa. Jaribu tena kwa yaliyosalia.",
+  "drama.filmPremium": "Video halisi ni sehemu ya Premium.",
+  "drama.filmLimit": "Hiyo ni rekodi yote ya leo. Jaribu tena kesho.",
+  "drama.filmOff": "Kurekodi hakupatikani kwa sasa."
 }

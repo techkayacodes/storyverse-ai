@@ -338,5 +338,12 @@
   "profile.likes": "いいね",
   "profile.nothingYet": "公開されたストーリーはまだありません。",
   "profile.notFound": "このプロフィールは存在しません。",
-  "profile.guestHint": "アカウントを作成して、写真、自己紹介、リンク付きのプロフィールを手に入れよう。"
+  "profile.guestHint": "アカウントを作成して、写真、自己紹介、リンク付きのプロフィールを手に入れよう。",
+  "drama.film": "エピソード {n}",
+  "drama.filming": "撮影中… {n}/{total} シーンの準備ができました。1〜2分ほどかかります。",
+  "drama.filmDone": "エピソードの撮影が完了しました。再生ボタンを押して視聴しましょう。",
+  "drama.filmSome": "{n}/{total} シーンが撮影されました。残りはもう一度お試しください。",
+  "drama.filmPremium": "リアルな動画はプレミアム機能に含まれています。",
+  "drama.filmLimit": "本日の撮影回数は上限に達しました。明日またお試しください。",
+  "drama.filmOff": "現在、撮影機能はご利用いただけません。"
 }

@@ -338,5 +338,12 @@
   "profile.likes": "Suka",
   "profile.nothingYet": "Belum ada cerita publik.",
   "profile.notFound": "Profil ini tidak ditemukan.",
-  "profile.guestHint": "Buat akun untuk mendapatkan profil dengan foto, bio, dan tautan."
+  "profile.guestHint": "Buat akun untuk mendapatkan profil dengan foto, bio, dan tautan.",
+  "drama.film": "Episode Film {n}",
+  "drama.filming": "Sedang memfilmkan… {n} dari {total} adegan siap. Tiap adegan butuh waktu satu-dua menit.",
+  "drama.filmDone": "Episode selesai difilmkan. Tekan putar untuk menonton.",
+  "drama.filmSome": "{n} dari {total} adegan telah difilmkan. Coba lagi untuk sisanya.",
+  "drama.filmPremium": "Video asli adalah bagian dari Premium.",
+  "drama.filmLimit": "Syuting hari ini sudah habis. Coba lagi besok ya.",
+  "drama.filmOff": "Syuting sedang tidak tersedia saat ini."
 }
