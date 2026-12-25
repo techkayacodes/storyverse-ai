@@ -51,6 +51,8 @@ Tap **＋** then **Drama** and describe a premise, like *"a bodyguard falls for 
 - a plan for 6 episodes (10 with Premium)
 - episode 1, with a picture per scene, subtitles that show who's speaking, and a different voice for each character
 
+With Premium, **Film episode** turns the scenes into real video, with the characters moving and speaking their lines.
+
 Watch it, then tap **Make episode 2** whenever you want to know what happens next. Each episode counts as one story in your daily allowance.
 
 ## Your profile

@@ -423,6 +423,48 @@ try {
     assert.equal((await call(`/api/tts/${s2.id}/s1`, { user: free })).status, 200);
   });
 
+  await test('acting: directions are kept apart from the words; long clips would be refused', async () => {
+    const { speakLine, actingStyle, castVoices } = await import('../src/voice.js');
+    const sent = [];
+    const real = globalThis.fetch;
+    let seconds = 2;
+    globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'audio/L16;rate=24000', data: Buffer.alloc(48000 * seconds).toString('base64') } }] } }] })); };
+    try {
+      const env = { GEMINI_API_KEY: 'x', TTS_GEMINI_MODELS: 'm' };
+      const style = actingStyle({ person: { name: 'Clara', look: '28' }, line: { how: 'whispering' }, scene: { visual: 'A hallway' }, language: 'English' });
+      await speakLine(env, { text: 'You came back.', voice: 'Kore', style });
+      assert.equal(sent[0].contents[0].parts[0].text, 'You came back.', 'only the words are spoken');
+      assert.match(sent[0].contents[0].parts[0].speechMetadata.style, /whispering/);
+      seconds = 15;
+      await assert.rejects(speakLine(env, { text: 'You came back.', voice: 'Kore', style }), /15\.0s of speech/);
+    } finally { globalThis.fetch = real; }
+    const v = castVoices([{ gender: 'female', look: '28 years old' }, { gender: 'female', look: '65 years old' }, { gender: 'male', look: '30' }], 'd-1');
+    assert.equal(new Set(v).size, 3);
+    assert.ok(['Gacrux', 'Vindemiatrix'].includes(v[1]), 'an older voice for an older character');
+  });
+
+  await test('scenes have a close-up, and Premium owners can film them as video', async () => {
+    const d = (await (await call('/api/dramas', { user: premium, body: { prompt: 'an elevator', lang: 'en', public: false } })).json()).drama;
+    assert.ok(d.episodes[0].scenes[0].close.includes('/e1-s0-close'), 'close-up picture');
+    const film = (user, body) => call(`/api/dramas/${d.id}/film`, { user, body });
+    assert.equal((await film(free, { ep: 1, scene: 0 })).status, 403, 'only the owner');
+    assert.equal((await film(premium, { ep: 1, scene: 99 })).status, 404);
+    assert.equal((await (await film(premium, { ep: 1, scene: 0 })).json()).status, 'filming');
+    const done = await (await film(premium, { ep: 1, scene: 0 })).json();
+    assert.equal(done.status, 'ready');
+    const path = done.video.replace(/^https?:\/\/[^/]+/, '');
+    const whole = await fetch(BASE + path);
+    assert.equal((await whole.arrayBuffer()).byteLength, 3_500_000, 'stored in pieces, served whole');
+    const part = await fetch(BASE + path, { headers: { Range: 'bytes=1799990-1800009' } });
+    assert.equal(part.status, 206);
+    assert.equal(part.headers.get('content-range'), 'bytes 1799990-1800009/3500000');
+    assert.equal((await part.arrayBuffer()).byteLength, 20);
+    const again = (await (await call(`/api/dramas/${d.id}`, { user: premium })).json()).drama;
+    assert.equal(again.episodes[0].scenes[0].video, done.video, 'saved with the drama');
+    const fd = (await (await call('/api/dramas', { user: 'filmless-guest-0001', body: { prompt: 'a bus', lang: 'en', public: false } })).json()).drama;
+    assert.equal((await (await call(`/api/dramas/${fd.id}/film`, { user: 'filmless-guest-0001', body: { ep: 1, scene: 0 } })).json()).error, 'premium_only');
+  });
+
   await test('rejects bad input', async () => {
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: '', lang: 'en' } })).status, 400);
     assert.equal((await call('/api/stories', { user: premium, body: { prompt: 'x', lang: 'xx' } })).status, 400);

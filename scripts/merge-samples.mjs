@@ -13,7 +13,11 @@ for (const file of process.argv.slice(2)) {
   if (!existsSync(file)) continue;
   const part = JSON.parse(readFileSync(file, 'utf8'));
   for (const s of part.stories || []) if (!data.stories.some((x) => x.key === s.key)) { data.stories.push(s); added++; }
-  for (const d of part.dramas || []) if (!data.dramas.some((x) => x.key === d.key)) { data.dramas.push(d); added++; }
+  for (const d of part.dramas || []) { // a newly made drama replaces the older one
+    data.dramas = data.dramas.filter((x) => x.key !== d.key);
+    data.dramas.push(d);
+    added++;
+  }
   for (const [k, v] of Object.entries(part.characters || {})) if (!data.characters[k]) { data.characters[k] = v; added++; }
 }
 const order = (list, keys) => list.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));

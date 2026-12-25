@@ -77,10 +77,18 @@ TTS_PREMIUM_ONLY = "1"
 
 # Human-sounding voices for drama lines and story narration (Gemini speech models, all languages).
 # Tried in order. Each line is made once and saved, so replays cost nothing.
-TTS_GEMINI_MODELS = "gemini-3.8-flash-lite-tts,gemini-3.8-flash-tts"
+TTS_GEMINI_MODELS = "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts"
 # Lines voiced per day across everyone, and per IP address. Past these the app uses the device voice.
 VOICE_DAILY_CAP = "1500"
 VOICE_PER_IP = "400"
+
+# Drama scenes as real video, characters speaking on screen (Gemini Omni). About $0.07 a second at
+# 720p, so roughly $0.50 to $1 a scene; it needs billing on the Gemini project. Empty = off.
+VIDEO_MODEL = "gemini-omni-1.2-flash"
+VIDEO_RESOLUTION = "720p"
+# Clips a day for each Premium member, and for everyone together (the most this can cost a day).
+PREMIUM_DAILY_CLIPS = "5"
+VIDEO_DAILY_CAP = "60"
 
 # Firebase project ID for accounts (Firebase console > Project settings). Not a secret.
 # Leave empty until accounts are set up; the app then works with guest accounts only.

@@ -103,7 +103,7 @@ async function synthesize(key, model, { text, voice, style }) {
 
 // How a drama line should be performed.
 export function actingStyle({ person, line, scene, language }) {
-  if (!person) return `Warm, intimate storyteller setting the scene of a TV drama. Native ${language} speaker. Unhurried, cinematic, natural.`;
+  if (!person) return `Warm, low-key storyteller, like the opening voice-over of a prestige TV drama. Native ${language} speaker. Slow and measured, letting each sentence land, with a natural pause between sentences.`;
   return [
     `Character: ${person.name}${person.look ? `, ${person.look.split(',').slice(0, 2).join(',')}` : ''}. Native ${language} speaker.`,
     scene?.visual ? `Situation: ${scene.visual.slice(0, 220)}` : '',

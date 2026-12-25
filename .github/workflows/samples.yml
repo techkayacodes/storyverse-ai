@@ -1,6 +1,6 @@
 # Makes the app's sample stories, dramas and character portraits with the real AI, using the live
-# API, and commits them to web/js/samples-gen.js. Four jobs share the work (two halves of the
-# stories, the dramas, the character portraits), then one job merges their results and commits.
+# API, and commits them to web/js/samples-gen.js. Five jobs share the work (two halves of the
+# stories, two halves of the dramas, the character portraits), then one job merges their results and commits.
 # It picks up where it left off, so it can simply be run again (Actions > Samples > Run workflow).
 name: Samples
 
@@ -9,6 +9,11 @@ on:
     branches: ['claude/**']
     paths: ['scripts/samples/**', 'scripts/make-samples.mjs', 'scripts/merge-samples.mjs', '.github/workflows/samples.yml']
   workflow_dispatch:
+    inputs:
+      film:
+        description: 'Also film episode 1 of each new drama as real video (about $3 each; needs billing on the Gemini project)'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,7 +32,8 @@ jobs:
         include:
           - { name: stories-1, only: stories, part: '1/2' }
           - { name: stories-2, only: stories, part: '2/2' }
-          - { name: dramas, only: dramas, part: '1/1' }
+          - { name: dramas-1, only: dramas, part: '1/2' }
+          - { name: dramas-2, only: dramas, part: '2/2' }
           - { name: characters, only: characters, part: '1/1' }
     steps:
       - uses: actions/checkout@v4
@@ -40,6 +46,8 @@ jobs:
           ONLY: ${{ matrix.only }}
           PART: ${{ matrix.part }}
           OUT_PART: part-${{ matrix.name }}.json
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FILM: ${{ inputs.film && '1' || '' }}
         run: node scripts/make-samples.mjs
       - uses: actions/upload-artifact@v4
         if: always()

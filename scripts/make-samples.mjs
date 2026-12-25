@@ -8,6 +8,7 @@
 // has) if the picture service runs out of its daily allowance. Run it again the next day to finish.
 // Items are made private (not in the community feed); the app shows them as Storyverse samples.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 
 const API = (process.env.API_BASE || '').replace(/\/$/, '');
 if (!API) throw new Error('Set API_BASE');
@@ -47,9 +48,13 @@ const run = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}
 let made = 0;
 const userFor = () => `sv-samples-${run}-${Math.floor(made / 30)}`;
 
-async function call(path, body) {
+// Proves to the server that this is the repository's own tool (see isMaker in server/src/index.js),
+// which gets the best picture model and may film scenes.
+const maker = process.env.GEMINI_API_KEY ? createHash('sha256').update(`storyverse-maker:${process.env.GEMINI_API_KEY}`).digest('hex') : '';
+
+async function call(path, body, user = userFor()) {
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': userFor() }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
+    const res = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': user, ...(maker ? { 'X-Maker': maker } : {}) }, body: JSON.stringify(body), signal: AbortSignal.timeout(180000) });
     const out = await res.json().catch(() => ({}));
     if (res.ok) return out;
     console.log(`  ${path} HTTP ${res.status} ${out.error || ''} (attempt ${attempt})`);
@@ -95,22 +100,70 @@ for (const [i, p] of plan.stories.entries()) {
 }
 
 // ---- dramas: episode 1 and 2 ----
-const haveDrama = new Set(data.dramas.map((d) => d.key));
+// Dramas made before scenes had close-ups and acting notes are made again.
+const upToDate = (d) => d.episodes[0].scenes.some((s) => s.close);
+if ((!ONLY || ONLY === 'dramas') && !health.features.includes('acting-v3')) {
+  console.log('Skipping dramas: the live server is older than this script. Deploy it first, then run this again.');
+  plan.dramas = [];
+}
+const haveDrama = new Set(data.dramas.filter(upToDate).map((d) => d.key));
+
+// Each sample drama belongs to its own private ID, so a later run can come back and film it.
+const ownerOf = (k) => (maker ? `sv-samples-${createHash('sha256').update(`${maker}:${k}`).digest('hex').slice(0, 40)}` : userFor());
+
+// Record every line now, so the first viewer doesn't wait. Returns how many worked.
+async function recordVoices(d, user) {
+  const keys = d.episodes.flatMap((e) => e.scenes.flatMap((s, si) => s.lines.map((_, li) => `e${e.n}-s${si}-l${li}`)));
+  let ok = 0;
+  for (const k of keys) {
+    const res = await fetch(`${API}/api/tts/${d.id}/${k}?v=3`, { headers: { 'X-User-Id': user }, signal: AbortSignal.timeout(90000) }).catch(() => null);
+    if (res?.ok) { ok++; await res.arrayBuffer(); continue; }
+    console.log(`  voice ${k}: HTTP ${res?.status || 'none'}`);
+    if (res?.status === 429 || res?.status === 503) break; // the day's voice quota is used up
+  }
+  console.log(`  ${ok}/${keys.length} lines recorded`);
+}
+
+// FILM=1: film episode 1 as real video (about $3 a drama). Scenes that can't be filmed keep their pictures.
+async function film(d, user) {
+  for (const [i, s] of d.episodes[0].scenes.entries()) {
+    for (let tries = 0; tries < 50; tries++) {
+      const res = await fetch(`${API}/api/dramas/${d.id}/film`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-User-Id': user, 'X-Maker': maker }, body: JSON.stringify({ ep: 1, scene: i }), signal: AbortSignal.timeout(120000) }).catch(() => null);
+      const out = await res?.json().catch(() => ({})) || {};
+      if (out.status === 'ready') { s.video = out.video; console.log(`  scene ${i + 1} filmed`); break; }
+      if (out.status !== 'filming') { console.log(`  scene ${i + 1} not filmed: ${out.error || res?.status} ${out.detail || ''}`); if (out.error === 'video_unavailable') return; break; }
+      await new Promise((r) => setTimeout(r, Number(process.env.WAIT || 8000)));
+    }
+  }
+}
 for (const [i, p] of plan.dramas.entries()) {
   if ((ONLY && ONLY !== 'dramas') || !mineToDo(i)) continue;
   if (outOfPictures || made >= MAX) break;
-  if (haveDrama.has(p.key)) continue;
+  if (haveDrama.has(p.key)) {
+    const old = data.dramas.find((d) => d.key === p.key);
+    if (process.env.FILM === '1' && maker && old.episodes[0].scenes.some((s) => !s.video)) {
+      console.log(`filming ${p.key}: ${old.title}`);
+      await film(old, ownerOf(p.key));
+      fresh.dramas.push(old);
+      save();
+    }
+    continue;
+  }
   console.log(`drama ${p.key}: ${p.prompt}`);
   let d = null;
+  const user = ownerOf(p.key);
   for (let attempt = 1; attempt <= 2 && !outOfPictures; attempt++) {
-    const got = await call('/api/dramas', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, public: false });
+    const got = await call('/api/dramas', { prompt: p.prompt, lang: p.lang, genre: p.genre, style: p.style, romance: p.romance, public: false }, user);
     made++;
     if (got?.drama && checkPictures(p.key, [...got.drama.episodes[0].scenes.map((s) => s.image), ...got.drama.cast.map((c) => c.image)])) { d = got.drama; break; }
   }
   if (!d) continue;
-  const e2 = await call(`/api/dramas/${d.id}/next`, {});
+  const e2 = await call(`/api/dramas/${d.id}/next`, {}, user);
   made++;
   if (e2?.episode && e2.episode.scenes.every((s) => s.image)) d.episodes.push(e2.episode);
+  await recordVoices(d, user);
+  if (process.env.FILM === '1') await film(d, user);
+  data.dramas = data.dramas.filter((x) => x.key !== p.key);
   data.dramas.push({ key: p.key, ...strip(d), episodesMade: d.episodes.length, episodesTotal: d.plan.length });
   fresh.dramas.push(data.dramas.at(-1));
   save();
