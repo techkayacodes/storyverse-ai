@@ -3,6 +3,7 @@
 //   npm test
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { rmSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 // The Workers AI binding always connects to Cloudflare, even in local dev. Mock mode never
@@ -27,6 +28,8 @@ const PORT = 8799;
 const BASE = `http://127.0.0.1:${PORT}`;
 const free = 'freeuser-' + Math.random().toString(36).slice(2, 12);
 const premium = 'premium-' + Math.random().toString(36).slice(2, 12);
+
+rmSync('.wrangler/test-state', { recursive: true, force: true }); // start every run with empty storage
 
 const dev = spawn('npx', ['wrangler', 'dev', '-c', 'wrangler.test.toml', '--port', String(PORT), '--ip', '127.0.0.1',
   '--var', 'MOCK_AI:1', '--var', 'MOCK_BILLING:1', '--var', 'FREE_DAILY_STORIES:2', '--var', 'STORIES_PER_AD:1', '--var', 'ADS_PER_DAY:5', '--var', 'PREMIUM_DAILY_STORIES:40', '--var', 'FREE_DAILY_PER_IP:10', '--var', `FIREBASE_PROJECT_ID:${PROJECT}`, '--var', `FIREBASE_TEST_JWKS:${JSON.stringify({ keys: [jwk] })}`, '--persist-to', '.wrangler/test-state'],
