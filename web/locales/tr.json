@@ -338,5 +338,12 @@
   "profile.likes": "Beğeniler",
   "profile.nothingYet": "Henüz herkese açık hikaye yok.",
   "profile.notFound": "Bu profil mevcut değil.",
-  "profile.guestHint": "Resimli, biyografili ve bağlantılı bir profile sahip olmak için bir hesap oluşturun."
+  "profile.guestHint": "Resimli, biyografili ve bağlantılı bir profile sahip olmak için bir hesap oluşturun.",
+  "drama.film": "Film bölümü {n}",
+  "drama.filming": "Çekiliyor… {n} / {total} sahne hazır. Her biri bir iki dakika sürer.",
+  "drama.filmDone": "Bölüm çekildi. İzlemek için oynat tuşuna bas.",
+  "drama.filmSome": "{n} / {total} sahne çekildi. Kalanı için tekrar dene.",
+  "drama.filmPremium": "Gerçek video, Premium paketine dahildir.",
+  "drama.filmLimit": "Bugünlük çekim bu kadar. Yarın tekrar dene.",
+  "drama.filmOff": "Şu anda çekim yapılamıyor."
 }

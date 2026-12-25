@@ -27,6 +27,7 @@
 //   GET  /api/dramas/:id              a drama with all its episodes so far
 //   POST /api/dramas/:id/next         make the next episode (owner)
 //   GET  /api/tts/:id/:line           a line spoken in a human-sounding voice (drama "e1-s0-l2", story "s0")
+//   POST /api/dramas/:id/film         film a scene as real video ({ ep, scene }); ask again until it's ready
 //   POST /api/items/:id/like          like or unlike a story or drama ({ on: true|false })
 //   POST /api/items/:id/report        flag a story or drama for review
 //   POST /api/items/:id/delete        delete your own story, drama or character
@@ -37,15 +38,16 @@
 // The app sends its install ID in the X-User-Id header. RevenueCat uses the same ID,
 // so a subscription bought on any platform unlocks premium here.
 
-import { writeStory, writeNextScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace, paint, paintHeadshot, refNote, extFor, imageType, STYLE_PROMPTS } from './ai.js';
+import { writeStory, writeNextScene, narrateScene, ProviderBusyError, SUPPORTED_LANGS, newTrace, paint, paintHeadshot, refNote, extFor, imageType, languageName, STYLE_PROMPTS } from './ai.js';
 import { isPremium } from './billing.js';
 import { verifyGoogleCallback } from './ads.js';
 import { draftCharacter, cleanCharacter, replyAsCharacter, paintCharacter, paintChatScene, promptIdeas, chatSystem } from './characters.js';
 import { generate } from './ai.js';
 import { verifyFirebaseToken, accountUserId, USERNAME, ROMANCE, cleanPrefs, isAdult } from './auth.js';
 import { CATEGORIES } from './characters.js';
-import { writeDrama, writeEpisode, paintDramaScene, DRAMA_GENRES } from './drama.js';
-import { speakLine, castVoices, NARRATOR_VOICE } from './voice.js';
+import { writeDrama, writeEpisode, paintDramaScene, paintDramaClose, DRAMA_GENRES } from './drama.js';
+import { speakLine, castVoices, actingStyle, NARRATOR_VOICE } from './voice.js';
+import { startClip, checkClip, videoReady } from './video.js';
 export { UserState, StoryStore } from './state.js';
 
 const GENRES = ['fantasy', 'scifi', 'romance', 'mystery', 'adventure', 'comedy'];
@@ -370,7 +372,8 @@ async function deleteItem(env, userId, id) {
 async function tts(req, env, userId, id, key) {
   if (!ITEM_ID.test(id) || !/^(e\d{1,2}-s\d{1,2}-l\d{1,2}|s\d{1,2})$/.test(key)) return fail(404, 'not_found');
   const store = storyStub(env, id);
-  const file = `voice-${key}.wav`;
+  // "v3": earlier recordings had the acting directions spoken out loud, so they're never reused.
+  const file = `v3-${key}.wav`;
   const audioHeaders = { 'Content-Type': 'audio/wav', 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS };
   const saved = await store.getMedia(file);
   if (saved) return new Response(saved.data, { headers: audioHeaders });
@@ -380,7 +383,8 @@ async function tts(req, env, userId, id, key) {
   if (item.spicy && item.owner !== userId && !(await spicyAllowed(env, userId))) return fail(403, 'spicy_only');
   let text = '';
   let voice = NARRATOR_VOICE;
-  let direction = 'Narrate warmly and naturally, like an audiobook narrator';
+  const language = languageName(item.lang);
+  let style = `Warm, intimate audiobook narrator. Native ${language} speaker. Natural, unhurried, expressive.`;
   if (key.startsWith('e')) {
     const [, e, sc, l] = key.match(/^e(\d+)-s(\d+)-l(\d+)$/).map(Number);
     const line = item.episodes?.[e - 1]?.scenes?.[sc]?.lines?.[l];
@@ -389,10 +393,8 @@ async function tts(req, env, userId, id, key) {
     const i = (item.cast || []).findIndex((c) => c.name === line.who);
     if (i >= 0) {
       voice = item.cast[i].voice || castVoices(item.cast, item.id)[i];
-      direction = `Say this as ${line.who}${item.cast[i].role ? ` (${item.cast[i].role})` : ''}, like a real actor in a TV drama: natural, expressive and conversational, never robotic`;
-    } else {
-      direction = 'Narrate this line of a TV drama in a warm, cinematic voice';
     }
+    style = actingStyle({ person: item.cast?.[i], line, scene: item.episodes[e - 1].scenes[sc], language });
   } else {
     text = item.scenes?.[Number(key.slice(1))]?.text || '';
     if (!text) return fail(404, 'not_found');
@@ -405,7 +407,7 @@ async function tts(req, env, userId, id, key) {
   const ipR = await userStub(env, `ip:${ip}`).consume(day, num(env.VOICE_PER_IP, 400), 'voice');
   if (!ipR.ok) { await userStub(env, '__voice__').refund(day, 'voice'); return fail(429, 'voice_limit'); }
   try {
-    const audio = await speakLine(env, { text: text.slice(0, 600), voice, direction });
+    const audio = await speakLine(env, { text: text.slice(0, 600), voice, style });
     await store.putMedia(file, audio.type, audio.data);
     return new Response(audio.data, { headers: audioHeaders });
   } catch (err) {
@@ -426,8 +428,14 @@ function publicDrama(d, userId) {
 
 async function addEpisodeMedia(env, origin, drama, n, episode, premium, media, trace) {
   const scenes = await Promise.all(episode.scenes.map(async (s, i) => {
-    const pic = await paintDramaScene(env, drama, s, premium, trace);
+    // Two shots per scene: the scene itself, and a close-up for its most emotional line.
+    const [pic, close] = await Promise.all([paintDramaScene(env, drama, s, premium, trace), paintDramaClose(env, drama, s, premium, trace)]);
     const out = { ...s };
+    if (close) {
+      const name = `e${n}-s${i}-close.${extFor(close.type)}`;
+      media.push({ name, ...close });
+      out.close = `${origin}/media/${drama.id}/${name}`;
+    }
     if (pic) {
       const name = `e${n}-s${i}.${extFor(pic.type)}`;
       media.push({ name, ...pic });
@@ -466,8 +474,9 @@ async function createDrama(req, env, userId) {
     };
     const media = [];
     const origin = new URL(req.url).origin;
-    const cast = await paintCast(env, origin, id, written.cast, style, p.premium, media, trace);
-    drama.episodes.push(await addEpisodeMedia(env, origin, { ...drama, cast }, 1, written.episode, p.premium, media, trace));
+    const best = p.premium || (await isMaker(req, env)); // official samples use the best picture model
+    const cast = await paintCast(env, origin, id, written.cast, style, best, media, trace);
+    drama.episodes.push(await addEpisodeMedia(env, origin, { ...drama, cast }, 1, written.episode, best, media, trace));
     const voices = castVoices(cast, id);
     drama.cast = publicCast(cast).map((c, i) => ({ ...c, voice: voices[i] }));
     await storyStub(env, id).save(drama, media);
@@ -479,6 +488,80 @@ async function createDrama(req, env, userId) {
     await refundAll(taken, day);
     return json({ error: err instanceof ProviderBusyError ? 'busy' : 'generation_failed', ...debugInfo(req, trace) }, err instanceof ProviderBusyError ? 503 : 500, timing(trace));
   }
+}
+
+// The repository's own tools (the Samples workflow) prove who they are with a hash of the Gemini
+// key, which only the server and the repository's secrets know.
+async function isMaker(req, env) {
+  const sent = req.headers.get('X-Maker') || '';
+  if (!/^[a-f0-9]{64}$/.test(sent) || !env.GEMINI_API_KEY) return false;
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`storyverse-maker:${env.GEMINI_API_KEY}`));
+  return sent === [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Film one scene as real video. The app calls this again every few seconds until it's ready.
+// Clips cost real money, so they're for Premium members, with a daily limit each and in total.
+async function filmScene(req, env, userId, id) {
+  if (!DRAMA_ID.test(id)) return fail(404, 'not_found');
+  const body = await req.json().catch(() => ({}));
+  const ep = Number(body.ep);
+  const n = Number(body.scene);
+  const store = storyStub(env, id);
+  const d = await store.getStory();
+  const scene = Number.isInteger(ep) && Number.isInteger(n) ? d?.episodes?.[ep - 1]?.scenes?.[n] : null;
+  if (!scene) return fail(404, 'not_found');
+  if (d.owner !== userId) return fail(403, 'not_owner');
+  if (scene.video) return json({ status: 'ready', video: scene.video });
+  if (!videoReady(env)) return fail(503, 'video_unavailable');
+  const maker = await isMaker(req, env);
+  const p = await plan(env, userId);
+  if (!p.premium && !maker) return fail(403, 'premium_only');
+
+  const key = `e${ep}-s${n}`;
+  const { mine, job } = await store.claimClip(key);
+  if (!mine) {
+    if (!job.id) return json({ status: 'filming' });
+    const r = await checkClip(env, job.id);
+    if (!r.done) return json({ status: 'filming' });
+    if (!r.video) {
+      console.warn('clip failed', r.error);
+      // Only the request that clears the job gives the allowance back.
+      if (await store.clearClip(key)) await refundClip(env, job.by, maker);
+      return json({ error: 'video_failed', ...(maker ? { detail: r.error } : {}) }, 502);
+    }
+    const file = `clip-${key}.mp4`;
+    await store.putLargeMedia(file, 'video/mp4', r.video.data);
+    const url = `${new URL(req.url).origin}/media/${id}/${file}`;
+    await store.finishClip(ep, n, url);
+    await store.clearClip(key);
+    return json({ status: 'ready', video: url });
+  }
+
+  const day = today();
+  const user = p.user;
+  if (!maker) {
+    const own = await user.consume(day, num(env.PREMIUM_DAILY_CLIPS, 5), 'clip');
+    if (!own.ok) { await store.clearClip(key); return fail(429, 'clip_limit'); }
+  }
+  const all = await userStub(env, '__video__').consume(day, num(env.VIDEO_DAILY_CAP, 60), 'clip');
+  if (!all.ok) { await store.clearClip(key); if (!maker) await user.refund(day, 'clip'); return fail(429, 'clip_limit'); }
+  try {
+    const picture = scene.image ? await store.getMedia(scene.image.split('/').pop()) : null;
+    if (!picture) throw Object.assign(new Error('scene has no picture'), { code: 'video_failed' });
+    const { job: jobId, seconds } = await startClip(env, { drama: d, scene, picture: { type: picture.type, data: new Uint8Array(picture.data) } });
+    await store.setClipJob(key, jobId, { userId, day });
+    return json({ status: 'filming', seconds });
+  } catch (err) {
+    console.error('filmScene failed', err.message);
+    await store.clearClip(key);
+    await refundClip(env, { userId, day }, maker);
+    return json({ error: err.code || 'video_failed', ...(maker ? { detail: err.message } : {}) }, 503);
+  }
+}
+async function refundClip(env, by, maker) {
+  if (!by) return;
+  await userStub(env, '__video__').refund(by.day, 'clip');
+  if (!maker) await userStub(env, `u:${by.userId}`).refund(by.day, 'clip');
 }
 
 async function getDrama(env, userId, id) {
@@ -508,7 +591,7 @@ async function nextEpisode(req, env, userId, id) {
     const written = await writeEpisode(env, d, n, p.premium, trace);
     const media = [];
     const cast = await loadCastRefs(store, d.cast);
-    const episode = await addEpisodeMedia(env, new URL(req.url).origin, { ...d, cast }, n, written, p.premium, media, trace);
+    const episode = await addEpisodeMedia(env, new URL(req.url).origin, { ...d, cast }, n, written, p.premium || (await isMaker(req, env)), media, trace);
     d.episodes.push(episode);
     await store.save(d, media);
     if (d.public) await feed(env).feedUpdate(id, { episodesMade: d.episodes.length, updatedAt: Date.now() });
@@ -520,13 +603,22 @@ async function nextEpisode(req, env, userId, id) {
   }
 }
 
-async function media(env, storyId, name) {
+async function media(req, env, storyId, name) {
   if (!/^[A-Za-z0-9-]{1,40}$/.test(storyId) || !/^[a-z0-9.-]{1,40}$/.test(name)) return new Response('Not found', { status: 404, headers: CORS });
   const item = await storyStub(env, storyId).getMedia(name);
   if (!item) return new Response('Not found', { status: 404, headers: CORS });
-  return new Response(item.data, {
-    headers: { 'Content-Type': item.type, 'Cache-Control': 'public, max-age=31536000, immutable', ...CORS },
-  });
+  const headers = { 'Content-Type': item.type, 'Cache-Control': 'public, max-age=31536000, immutable', 'Accept-Ranges': 'bytes', ...CORS };
+  // iPhones only play video when the server can send part of a file.
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get('Range') || '');
+  if (range && (range[1] || range[2])) {
+    const bytes = new Uint8Array(item.data);
+    const size = bytes.length;
+    const start = range[1] ? Number(range[1]) : Math.max(0, size - Number(range[2]));
+    const end = range[1] && range[2] ? Math.min(size - 1, Number(range[2])) : size - 1;
+    if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...headers, 'Content-Range': `bytes */${size}` } });
+    return new Response(bytes.slice(start, end + 1), { status: 206, headers: { ...headers, 'Content-Range': `bytes ${start}-${end}/${size}` } });
+  }
+  return new Response(item.data, { headers });
 }
 
 // ---------- accounts ----------
@@ -894,9 +986,9 @@ export default {
     const parts = url.pathname.split('/').filter(Boolean);
 
     try {
-      if (parts[0] === 'media' && parts.length === 3 && req.method === 'GET') return await media(env, parts[1], parts[2]);
+      if (parts[0] === 'media' && parts.length === 3 && req.method === 'GET') return await media(req, env, parts[1], parts[2]);
       // `features` lets tools check what this server can do (scripts/make-samples.mjs needs cast portraits).
-      if (url.pathname === '/api/health') return json({ ok: true, features: ['cast-portraits', 'profiles'] });
+      if (url.pathname === '/api/health') return json({ ok: true, features: ['cast-portraits', 'profiles', 'acting-v3', ...(videoReady(env) ? ['video'] : [])] });
       if (url.pathname === '/api/ads/ssv' && req.method === 'GET') return await adCallback(env, url);
 
       if (url.pathname === '/api/admin/reports') {
@@ -941,6 +1033,7 @@ export default {
       if (parts[0] === 'api' && parts[1] === 'dramas' && parts.length === 3 && req.method === 'GET') return await getDrama(env, userId, parts[2]);
       if (parts[0] === 'api' && parts[1] === 'dramas' && parts[3] === 'next' && parts.length === 4 && req.method === 'POST') return await nextEpisode(req, env, userId, parts[2]);
       if (parts[0] === 'api' && parts[1] === 'stories' && parts.length === 3 && req.method === 'GET') return await getStory(env, userId, parts[2]);
+      if (parts[0] === 'api' && parts[1] === 'dramas' && parts[3] === 'film' && parts.length === 4 && req.method === 'POST') return await filmScene(req, env, userId, parts[2]);
       if (parts[0] === 'api' && parts[1] === 'tts' && parts.length === 4 && req.method === 'GET') return await tts(req, env, userId, parts[2], parts[3]);
       if (parts[0] === 'api' && parts[1] === 'items' && parts.length === 4 && req.method === 'POST') {
         if (parts[3] === 'like') return await like(req, env, userId, parts[2]);

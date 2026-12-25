@@ -338,5 +338,12 @@
   "profile.likes": "Likes",
   "profile.nothingYet": "No public stories yet.",
   "profile.notFound": "This profile doesn't exist.",
-  "profile.guestHint": "Create an account to get a profile with a picture, bio and links."
+  "profile.guestHint": "Create an account to get a profile with a picture, bio and links.",
+  "drama.film": "Film episode {n}",
+  "drama.filming": "Filming… {n} of {total} scenes ready. Each takes a minute or two.",
+  "drama.filmDone": "Episode filmed. Press play to watch it.",
+  "drama.filmSome": "{n} of {total} scenes were filmed. Try again for the rest.",
+  "drama.filmPremium": "Real video is part of Premium.",
+  "drama.filmLimit": "That's all the filming for today. Try again tomorrow.",
+  "drama.filmOff": "Filming isn't available right now."
 }

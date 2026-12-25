@@ -61,6 +61,7 @@ export function dramaView(view, ctx, id, params) {
     let stepStart = performance.now() / 1000;
     let stepLen = 3;
     let painters = [];
+    let closeUps = [];
     const liked = isLikedOnServer(d.id);
 
     view.innerHTML = `
@@ -68,6 +69,7 @@ export function dramaView(view, ctx, id, params) {
         <div class="stage">
           <div class="player" tabindex="0">
             <canvas aria-hidden="true"></canvas>
+            <video class="clip" playsinline preload="auto" hidden></video>
             <div class="segments"></div>
             <p class="ep-tag"></p>
             <button class="tap prev" aria-label="‹"></button>
@@ -106,6 +108,7 @@ export function dramaView(view, ctx, id, params) {
       </section>`;
 
     const canvas = view.querySelector('.player canvas');
+    const clip = view.querySelector('.clip');
     const segs = view.querySelector('.segments');
     const whoEl = view.querySelector('.who');
     const lineEl = view.querySelector('.line');
@@ -127,19 +130,66 @@ export function dramaView(view, ctx, id, params) {
       ownerBox.innerHTML = d.mine && d.episodes.length < total && hasBackend()
         ? `<button class="btn primary" data-act="next">✦ ${esc(t('drama.makeNext', { n: formatNumber(d.episodes.length + 1) }))}</button>` : '';
       ownerBox.querySelector('[data-act=next]')?.addEventListener('click', makeNext);
+      const left = episode.scenes.filter((s) => s.image && !s.video).length;
+      if (d.mine && left && hasBackend() && ITEM_ID.test(d.id)) {
+        ownerBox.insertAdjacentHTML('beforeend', `<button class="btn" data-act="film">🎥 ${esc(t('drama.film', { n: formatNumber(ep) }))} <span class="gold">✦</span></button><p class="note film-status" aria-live="polite"></p>`);
+        ownerBox.querySelector('[data-act=film]').addEventListener('click', filmEpisode);
+      }
     }
 
-    function loadEpisode(n) {
+    // Film every scene of this episode as real video, two at a time.
+    async function filmEpisode(e) {
+      const btn = e.currentTarget;
+      const status = ownerBox.querySelector('.film-status');
+      const n = ep;
+      const scenes = d.episodes[n - 1].scenes;
+      const todo = scenes.map((s, i) => i).filter((i) => scenes[i].image && !scenes[i].video);
+      const all = todo.length;
+      let made = 0;
+      let stop = null;
+      btn.disabled = true;
+      const show = () => { status.textContent = t('drama.filming', { n: formatNumber(made), total: formatNumber(all) }); };
+      show();
+      const worker = async () => {
+        while (todo.length && !stop && !closed) {
+          const i = todo.shift();
+          for (let tries = 0; tries < 60 && !stop && !closed; tries++) {
+            try {
+              const r = await api(`/api/dramas/${d.id}/film`, { method: 'POST', body: { ep: n, scene: i } });
+              if (r.status === 'ready') { scenes[i].video = r.video; made++; saveIfMine(d); remember(d); show(); break; }
+            } catch (err) {
+              if (err.code !== 'network') { if (err.code !== 'video_failed') stop = err; break; }
+            }
+            await new Promise((r) => setTimeout(r, 7000));
+          }
+        }
+      };
+      await Promise.all([worker(), worker()]);
+      if (closed) return;
+      const premiumOnly = stop?.code === 'premium_only';
+      const text = premiumOnly ? t('drama.filmPremium') : stop?.code === 'clip_limit' ? t('drama.filmLimit') : stop ? t('drama.filmOff')
+        : made < all ? t('drama.filmSome', { n: formatNumber(made), total: formatNumber(all) }) : t('drama.filmDone');
+      status.innerHTML = esc(text) + (premiumOnly ? ` <a href="#/premium">${esc(t('common.goPremium'))}</a>` : '');
+      btn.disabled = false;
+      if (made && ep === n) { btn.hidden = made === all; loadEpisode(n, status.textContent); }
+    }
+    let closed = false;
+    onCleanup(() => { closed = true; });
+
+    function loadEpisode(n, note = '') {
       ep = n;
+      clip.hidden = true;
       episode = d.episodes[n - 1];
       painters = episode.scenes.map((_, i) => sceneFor({ id: `${d.id}:e${n}`, genre: d.genre, style: d.style, scenes: episode.scenes }, i));
-      episode.scenes.forEach((s) => { if (s.image) getImage(s.image); });
-      steps = episode.scenes.flatMap((s, si) => s.lines.map((line, li) => ({ si, line, key: `e${n}-s${si}-l${li}` })));
-      prefetchVoices(steps.map((x) => x.key));
+      closeUps = episode.scenes.map((s, i) => (s.close ? sceneFor({ id: `${d.id}:e${n}:close${i}`, genre: d.genre, style: d.style, scenes: episode.scenes.map((x) => ({ image: x.close })) }, i) : null));
+      episode.scenes.forEach((s) => { if (s.image) getImage(s.image); if (s.close) getImage(s.close); });
+      steps = episode.scenes.flatMap((s, si) => s.lines.map((line, li) => ({ si, li, line, key: `e${n}-s${si}-l${li}` })));
+      prefetchVoices(steps.filter((x) => !episode.scenes[x.si].video).map((x) => x.key));
       segs.innerHTML = steps.map(() => '<span><i></i></span>').join('');
       view.querySelector('.ep-tag').textContent = `${t('drama.ep', { n: formatNumber(n) })} · ${episode.title}`;
       endCard.hidden = true;
       renderEpisodes();
+      if (note) ownerBox.insertAdjacentHTML('beforeend', `<p class="note">${esc(note)}</p>`);
       history.replaceState(null, '', `#/drama/${encodeURIComponent(d.id)}?ep=${n}`);
       showIntro(n);
     }
@@ -187,7 +237,7 @@ export function dramaView(view, ctx, id, params) {
     // Voices: the server's human-sounding voice for each line when available (fetched a few lines
     // ahead), otherwise the device's best voice.
     let lineAudio = null;
-    const stopVoice = () => { if (lineAudio) { lineAudio.pause(); lineAudio = null; } stopSpeaking(); };
+    const stopVoice = () => { if (lineAudio) { lineAudio.pause(); lineAudio = null; } clip.pause(); stopSpeaking(); };
     function prefetchVoices(keys) {
       if (!serverVoices(d.id)) return;
       // One at a time, in order, so the next lines are usually ready before they're needed.
@@ -204,6 +254,9 @@ export function dramaView(view, ctx, id, params) {
       const my = ++token;
       sync();
       stopVoice();
+      const filmed = episode.scenes[steps[step].si].video;
+      clip.hidden = !filmed || clip.dataset.broken === filmed;
+      if (!clip.hidden) { playClip(filmed, my); return; }
       if (!playing) return;
       // Without a voice, each line stays up for its reading time; with one, until it's spoken.
       let spoken = !voiceOn;
@@ -223,6 +276,36 @@ export function dramaView(view, ctx, id, params) {
         lineAudio.onerror = deviceVoice;
         lineAudio.play().catch(deviceVoice);
       });
+    }
+
+    // A filmed scene: the characters speak in the video itself, so one clip covers all the scene's
+    // lines. Subtitles follow along, each line getting its share of the clip by length.
+    function playClip(url, my) {
+      const { si } = steps[step];
+      const first = steps.findIndex((x) => x.si === si);
+      const lines = steps.filter((x) => x.si === si);
+      const weight = lines.map((x) => x.line.text.length + 12);
+      const total = weight.reduce((a, b) => a + b, 0);
+      const startOf = (i) => weight.slice(0, i).reduce((a, b) => a + b, 0) / total;
+      const seek = () => { if (step > first && Number.isFinite(clip.duration)) clip.currentTime = startOf(step - first) * clip.duration; };
+      const live = () => my === token;
+      if (clip.dataset.src !== url) { clip.dataset.src = url; clip.src = url; }
+      clip.muted = !voiceOn;
+      clip.onloadedmetadata = () => { if (live()) seek(); };
+      if (clip.readyState >= 1) { clip.currentTime = 0; seek(); }
+      clip.ontimeupdate = () => {
+        if (!live() || !clip.duration) return;
+        const at = clip.currentTime / clip.duration;
+        let i = lines.length - 1;
+        while (i > 0 && at < startOf(i)) i--;
+        if (first + i !== step) { step = first + i; sync(); }
+        const bar = segs.children[step]?.firstElementChild;
+        if (bar) bar.style.transform = `scaleX(${Math.min(1, (at - startOf(i)) / (weight[i] / total))})`;
+      };
+      clip.onended = () => { if (live()) go(first + lines.length); };
+      // If the video can't play, fall back to the pictures and voices.
+      clip.onerror = () => { clip.dataset.broken = url; if (live()) go(first); };
+      if (playing) clip.play().catch(() => { if (live()) { playing = false; sync(); } });
     }
 
     function finish() {
@@ -266,7 +349,11 @@ export function dramaView(view, ctx, id, params) {
       if (!steps.length) return;
       const el = playing ? now - stepStart : 0;
       const [c2, w, h] = fitCanvas(canvas);
-      painters[steps[step].si](c2, w, h, now % 1000);
+      if (!clip.hidden) return; // the video is on screen
+      // Cut to the close-up for the scene's most emotional line.
+      const { si, li } = steps[step];
+      const paint = closeUps[si] && episode.scenes[si].closeLine === li ? closeUps[si] : painters[si];
+      paint(c2, w, h, now % 1000);
       const bar = segs.children[step]?.firstElementChild;
       if (bar && playing) bar.style.transform = `scaleX(${Math.min(1, el / stepLen)})`;
     }));
@@ -275,6 +362,8 @@ export function dramaView(view, ctx, id, params) {
       if (!introCard.hidden) { introCard.querySelector('[data-act=watch]').click(); return; }
       if (!endCard.hidden) { playing = true; go(0); return; }
       playing = !playing;
+      if (playing && !clip.hidden && clip.currentTime > 0 && !clip.ended) { sync(); clip.play().catch(() => {}); return; }
+      if (!playing && !clip.hidden) { clip.pause(); sync(); return; }
       if (playing) go(step); else { token++; stopVoice(); sync(); }
     });
     view.querySelector('.prev').addEventListener('click', () => go(step - 1));
@@ -282,6 +371,7 @@ export function dramaView(view, ctx, id, params) {
     view.querySelector('[data-act=voice]').addEventListener('click', (e) => {
       voiceOn = !voiceOn;
       e.currentTarget.setAttribute('aria-pressed', voiceOn);
+      if (!clip.hidden) { clip.muted = !voiceOn; return; }
       if (!voiceOn) stopVoice();
       go(step);
     });

@@ -212,7 +212,51 @@ export class StoryStore extends DurableObject {
   }
 
   async getMedia(name) {
-    return this.ctx.storage.get(`media:${name}`);
+    const item = await this.ctx.storage.get(`media:${name}`);
+    if (!item?.chunks) return item;
+    // Large files (videos) are stored in pieces, because one stored value can be 2 MB at most.
+    const data = new Uint8Array(item.size);
+    let at = 0;
+    for (let i = 0; i < item.chunks; i++) {
+      const part = await this.ctx.storage.get(`media:${name}#${i}`);
+      if (!part) return undefined;
+      data.set(part, at);
+      at += part.length;
+    }
+    return { type: item.type, data };
+  }
+
+  async putLargeMedia(name, type, data) {
+    const SIZE = 1_800_000;
+    const chunks = Math.ceil(data.length / SIZE);
+    for (let i = 0; i < chunks; i++) await this.ctx.storage.put(`media:${name}#${i}`, data.slice(i * SIZE, (i + 1) * SIZE));
+    await this.ctx.storage.put(`media:${name}`, { type, size: data.length, chunks });
+  }
+
+  // Filming jobs for drama scenes. claimClip() returns true for the one request that may start it.
+  async claimClip(key) {
+    const job = await this.ctx.storage.get(`clip:${key}`);
+    if (job && Date.now() - job.at < 15 * 60 * 1000) return { mine: false, job };
+    const fresh = { at: Date.now(), id: null };
+    await this.ctx.storage.put(`clip:${key}`, fresh);
+    return { mine: true, job: fresh };
+  }
+
+  async setClipJob(key, id, by) {
+    await this.ctx.storage.put(`clip:${key}`, { at: Date.now(), id, by });
+  }
+
+  async clearClip(key) {
+    return this.ctx.storage.delete(`clip:${key}`);
+  }
+
+  async finishClip(ep, scene, url) {
+    const d = await this.ctx.storage.get('story');
+    const s = d?.episodes?.[ep - 1]?.scenes?.[scene];
+    if (!s) return false;
+    s.video = url;
+    await this.ctx.storage.put('story', d);
+    return true;
   }
 
   // Characters reuse this storage (their IDs start with "c-"): the character is kept as the

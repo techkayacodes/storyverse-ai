@@ -338,5 +338,12 @@
   "profile.likes": "좋아요",
   "profile.nothingYet": "아직 공개된 이야기가 없습니다.",
   "profile.notFound": "존재하지 않는 프로필입니다.",
-  "profile.guestHint": "계정을 만들고 사진, 소개, 링크가 포함된 프로필을 가져보세요."
+  "profile.guestHint": "계정을 만들고 사진, 소개, 링크가 포함된 프로필을 가져보세요.",
+  "drama.film": "필름 에피소드 {n}",
+  "drama.filming": "촬영 중… {n}/{total}개 장면 준비 완료. 각 1~2분 소요돼요.",
+  "drama.filmDone": "에피소드 촬영 완료. 재생을 눌러 시청하세요.",
+  "drama.filmSome": "{n}/{total}개 장면이 촬영되었어요. 나머지도 시도해보세요.",
+  "drama.filmPremium": "실제 영상은 Premium 전용 기능이에요.",
+  "drama.filmLimit": "오늘 촬영 횟수를 모두 소모했어요. 내일 다시 시도해주세요.",
+  "drama.filmOff": "지금은 촬영을 이용할 수 없어요."
 }

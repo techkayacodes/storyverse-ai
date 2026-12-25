@@ -890,3 +890,7 @@ a.social:hover { border-color: var(--accent); color: var(--accent-2); }
 }
 .profile-edit .field input:focus, .social-row input:focus, .field textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(242, 123, 168, 0.28); }
 .player.intro-open .subs, .player.intro-open .dock, .player.intro-open .ep-tag { visibility: hidden; }
+
+/* Filmed scenes play over the drawn ones, under the subtitles and controls. */
+.player .clip { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; object-fit: cover; background: #000; }
+.gold { color: var(--gold); }

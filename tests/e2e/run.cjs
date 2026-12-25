@@ -221,7 +221,7 @@ async function test(name, fn) {
       await shot(ana, 'drama-intro');
       await ana.click('[data-act=watch]');
       await ana.waitForTimeout(1500);
-      assert.ok(ttsCalls.some((u) => u.endsWith('/e1-s0-l0')), 'drama lines use the human voice service');
+      assert.ok(ttsCalls.some((u) => u.includes('/e1-s0-l0')), 'drama lines use the human voice service');
       assert.ok((await ana.textContent('.subs .line')).length > 0, 'subtitle shown');
       assert.equal(await ana.locator('.episodes li').count(), 6, 'six planned episodes');
       assert.equal(await ana.locator('.episodes li.locked').count(), 5);
@@ -247,6 +247,32 @@ async function test(name, fn) {
       const r = await fetch(`${API}/api/dramas/${dramaId}`, { headers: { 'X-User-Id': 'someone-else-0000001' } });
       assert.equal(r.status, 404);
       await ana.context().close();
+    });
+
+    await test('Premium: film an episode; clips play with subtitles in step, then the next scene', async () => {
+      const p = await person('film');
+      await p.context().addInitScript(() => localStorage.setItem('storyverse.uid', 'premium-e2e-film-00001'));
+      // The mock server's clip isn't a real video, so hand the browser a tiny one (3 seconds).
+      await p.context().route('**/media/**/clip-*.mp4', (r) => r.fulfill({ contentType: 'video/webm', headers: { 'Access-Control-Allow-Origin': '*' }, body: fs.readFileSync(path.join(__dirname, 'clip.webm')) }));
+      await go(p, '#/drama/new');
+      await p.fill('textarea[name=prompt]', 'two strangers in a stuck elevator');
+      await p.click('button[type=submit]');
+      await p.waitForURL(/#\/drama\/d-/, { timeout: 20000 });
+      await p.click('[data-act=film]');
+      await p.waitForFunction(() => !document.querySelector('[data-act=film]') && /filmed/.test(document.querySelector('.owner-actions')?.textContent || ''), null, { timeout: 45000 });
+      await p.click('[data-act=watch]');
+      await p.waitForFunction(() => { const v = document.querySelector('.clip'); return !v.hidden && v.currentTime > 0.2; }, null, { timeout: 8000 });
+      await shot(p, 'filmed-scene');
+      const first = await p.textContent('.subs .line');
+      await p.waitForFunction((x) => document.querySelector('.subs .line').textContent !== x, first, { timeout: 5000 });
+      assert.ok(await p.evaluate(() => !document.querySelector('.clip').paused), 'same clip keeps playing while the subtitle changes');
+      await p.waitForFunction(() => /1\.2/.test(document.querySelector('.subs .line').textContent), null, { timeout: 8000 });
+      // Pause and resume in place.
+      await p.click('[data-act=play]');
+      assert.ok(await p.evaluate(() => document.querySelector('.clip').paused));
+      await p.click('[data-act=play]');
+      await p.waitForFunction(() => !document.querySelector('.clip').paused, null, { timeout: 3000 });
+      await p.context().close();
     });
 
     await test('sample drama plays offline-style with character voices off', async () => {

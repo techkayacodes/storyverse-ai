@@ -91,7 +91,7 @@ export function fetchVoice(id, key) {
     if (!serverVoices(id)) return null;
     try {
       const token = currentUser() ? await idToken() : null;
-      const res = await fetch(`${CONFIG.apiBase.replace(/\/$/, '')}/api/tts/${id}/${key}`, {
+      const res = await fetch(`${CONFIG.apiBase.replace(/\/$/, '')}/api/tts/${id}/${key}?v=3`, { // v: skips earlier recordings saved on the device
         headers: { 'X-User-Id': installId(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       });
       if (res.status === 429 || res.status === 503) { voicePauseUntil = Date.now() + 10 * 60 * 1000; return null; }

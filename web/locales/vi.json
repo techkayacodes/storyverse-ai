@@ -338,5 +338,12 @@
   "profile.likes": "Lượt thích",
   "profile.nothingYet": "Chưa có câu chuyện công khai nào.",
   "profile.notFound": "Hồ sơ này không tồn tại.",
-  "profile.guestHint": "Tạo tài khoản để có hồ sơ với ảnh, tiểu sử và liên kết."
+  "profile.guestHint": "Tạo tài khoản để có hồ sơ với ảnh, tiểu sử và liên kết.",
+  "drama.film": "Tập phim {n}",
+  "drama.filming": "Đang quay… Đã sẵn sàng {n}/{total} cảnh. Mỗi cảnh mất khoảng một hoặc hai phút.",
+  "drama.filmDone": "Đã quay xong tập phim. Nhấn phát để xem.",
+  "drama.filmSome": "Đã quay được {n}/{total} cảnh. Thử lại để quay nốt phần còn lại.",
+  "drama.filmPremium": "Tính năng video thật thuộc về gói Premium.",
+  "drama.filmLimit": "Đã hết lượt quay cho hôm nay. Hãy thử lại vào ngày mai.",
+  "drama.filmOff": "Tính năng quay phim hiện không khả dụng."
 }
