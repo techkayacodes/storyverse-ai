@@ -304,7 +304,7 @@ export function refNote(names) {
 
 // A head-and-shoulders portrait, small enough to be used as a reference for later pictures.
 export const paintHeadshot = (env, { name, look, style, extra = '' }, premium, trace) =>
-  paint(env, { prompt: `Head-and-shoulders portrait of ${name}: ${look}. ${extra}Facing the viewer, soft natural light, plain softly blurred background. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.cinematic}. Fully clothed. No text, no letters, no watermark.`, width: 496, height: 496 }, premium, trace);
+  paint(env, { prompt: `Head-and-shoulders portrait of ${name}: ${look}. ${extra}Facing the viewer with a calm, natural expression, soft daylight, plain softly blurred background${style === 'cinematic' ? ', photorealistic, natural skin texture, ordinary believable person' : ''}. ${STYLE_PROMPTS[style] || STYLE_PROMPTS.cinematic}. Fully clothed. No text, no letters, no captions, no watermark, no logos.`, width: 496, height: 496 }, premium, trace);
 
 // One picture per scene with FLUX.1 schnell (square). Returns null if the image service is out
 // of quota (the app then shows its procedural art for that scene).

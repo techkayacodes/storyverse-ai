@@ -6,13 +6,13 @@ export const DRAMA_GENRES = ['romance', 'mystery', 'fantasy', 'scifi', 'thriller
 
 const LINE = {
   type: 'OBJECT',
-  properties: { who: { type: 'STRING' }, text: { type: 'STRING' }, en: { type: 'STRING' } },
-  required: ['who', 'text', 'en'],
+  properties: { who: { type: 'STRING' }, text: { type: 'STRING' }, en: { type: 'STRING' }, how: { type: 'STRING' } },
+  required: ['who', 'text', 'en', 'how'],
 };
 const SCENE = {
   type: 'OBJECT',
-  properties: { visual: { type: 'STRING' }, lines: { type: 'ARRAY', items: LINE } },
-  required: ['visual', 'lines'],
+  properties: { visual: { type: 'STRING' }, lines: { type: 'ARRAY', items: LINE }, closeLine: { type: 'INTEGER' }, closeVisual: { type: 'STRING' } },
+  required: ['visual', 'lines', 'closeLine', 'closeVisual'],
 };
 const EPISODE = {
   type: 'OBJECT',
@@ -45,7 +45,10 @@ Make it believable and easy to follow for someone who knows nothing about it:
 - Use names in dialogue now and then, so viewers learn who is who.
 All characters are original and fictional (no real people, no characters from existing books, films, games or anime) and every romantic character is an adult.
 "lines" are what is heard in the scene: dialogue spoken by cast members (use their exact names in "who"), or "Narrator" for a short line of narration. 2 to 4 lines per scene, each under 25 words.
-"visual" is an English description of the picture for the scene: the place, the lighting, and which characters are in it, by name. Characters are fully clothed.`;
+Each line's "how" is a short English note for the actor: the feeling and delivery, for example "trying not to cry, almost a whisper" or "amused, teasing, quick". Never put directions in "text".
+"visual" is an English description of one film shot, caught mid-action: the place and light, which characters are in it by name (at most 2 people when possible), what each one is physically doing with their hands and body, who they are looking at, and the feeling on their faces. Nobody poses or looks at the camera.
+"closeLine" is the number (starting at 0) of the most emotional line spoken by a cast member, and "closeVisual" describes a tight close-up of that person at that moment: their expression, eyes and gesture, with the same place softly out of focus behind them.
+Characters are fully clothed.`;
 
 function castText(cast) {
   return cast.map((c) => `- ${c.name} (${c.gender}, ${c.role}): ${c.look}`).join('\n');
@@ -110,23 +113,45 @@ function cleanEpisode(e, cast) {
     visual: String(s.visual || '').slice(0, 600),
     lines: (s.lines || []).slice(0, 5).map((l) => {
       const who = String(l.who || '').trim().slice(0, 40);
-      return { who: names.has(who) ? who : (who && who.toLowerCase() !== 'narrator' ? who : 'Narrator'), text: String(l.text || '').slice(0, 300), en: String(l.en || '').slice(0, 300) };
+      return { who: names.has(who) ? who : (who && who.toLowerCase() !== 'narrator' ? who : 'Narrator'), text: String(l.text || '').slice(0, 300), en: String(l.en || '').slice(0, 300), how: String(l.how || '').slice(0, 160) };
     }).filter((l) => l.text),
-  })).filter((s) => s.lines.length);
+    closeLine: Number.isInteger(s.closeLine) ? s.closeLine : -1,
+    closeVisual: String(s.closeVisual || '').slice(0, 400),
+  })).filter((s) => s.lines.length).map((s) => {
+    // The close-up must be of someone in the cast.
+    const ok = s.closeVisual && names.has(s.lines[s.closeLine]?.who);
+    if (!ok) { delete s.closeLine; delete s.closeVisual; }
+    return s;
+  });
   return { title: String(e?.title || '').slice(0, 120), scenes };
 }
 
-// A scene's picture, with the looks of the characters in it so they stay the same across episodes.
+// Realistic dramas should look like frames of a real TV series, not posed portraits.
+const FILM_LOOK = 'Photorealistic frame from a high-end television drama, shot on a full-frame cinema camera with a 50mm lens, natural skin texture with pores, motivated practical lighting with well-exposed faces, true-to-life colour, subtle film grain';
+const lookOf = (style) => (style === 'cinematic' ? FILM_LOOK : STYLE_PROMPTS[style] || FILM_LOOK);
+const CANDID = 'Candid moment caught mid-action. The characters look at each other or at what they are doing, never at the camera; relaxed natural posture, expressive faces, real gestures.';
+const CLEAN = 'All adults, fully clothed. No text, no letters, no captions, no watermark, no logos.';
+
+const inShot = (drama, text, lines = []) => drama.cast.filter((c) => text.includes(c.name) || lines.some((l) => l.who === c.name)).slice(0, 4);
+const looks = (people) => (people.length ? `Characters: ${people.map((c) => `${c.name}: ${c.look}`).join('; ')}. ` : '');
+
 export function dramaScenePrompt(drama, scene, withRefs = []) {
-  const inScene = drama.cast.filter((c) => scene.visual.includes(c.name) || scene.lines.some((l) => l.who === c.name));
-  const looks = inScene.map((c) => `${c.name}: ${c.look}`).join('; ');
-  return `${refNote(withRefs.map((c) => c.name))}${scene.visual}. ${looks ? `Characters: ${looks}.` : ''} Vertical cinematic drama still, photorealistic faces and expressions, ${drama.genre} mood. ${STYLE_PROMPTS[drama.style] || ''}. All adults, fully clothed. No text, no letters, no watermark.`;
+  const people = inShot(drama, scene.visual, scene.lines);
+  return `${refNote(withRefs.map((c) => c.name))}${scene.visual} ${looks(people)}${people.length ? CANDID : ''} Vertical medium shot with depth, ${drama.genre} mood. ${lookOf(drama.style)}. ${CLEAN}`;
 }
 
-// The cast members in the scene, drawn from their portraits (`ref`) so faces stay the same.
+// The scene's main picture, drawn from the portraits (`ref`) so faces stay the same.
 export function paintDramaScene(env, drama, scene, premium, trace) {
-  const refs = (drama.cast || []).filter((c) => c.ref && (scene.visual.includes(c.name) || scene.lines.some((l) => l.who === c.name))).slice(0, 4);
+  const refs = inShot(drama, scene.visual, scene.lines).filter((c) => c.ref);
   return paint(env, { prompt: dramaScenePrompt(drama, scene, refs), refs: refs.map((c) => c.ref) }, premium, trace);
+}
+
+// A close-up of the person speaking the scene's most emotional line.
+export function paintDramaClose(env, drama, scene, premium, trace) {
+  const person = drama.cast.find((c) => c.name === scene.lines[scene.closeLine]?.who);
+  if (!person?.ref || !scene.closeVisual) return null;
+  const prompt = `${refNote([person.name])}Tight close-up of ${person.name} (${person.look}). ${scene.closeVisual} Eyes on the person they are talking to, just past the lens, not at the camera. Shallow depth of field. ${lookOf(drama.style)}. ${CLEAN}`;
+  return paint(env, { prompt, refs: [person.ref] }, premium, trace);
 }
 
 // ---- mock mode ----
@@ -144,6 +169,6 @@ function mockDrama({ prompt, episodes }) {
 function mockEpisode(drama, n) {
   return {
     title: `Episode ${n}`,
-    scenes: [1, 2, 3].map((i) => ({ visual: 'mock', lines: [{ who: drama.cast[0].name, text: `Line ${n}.${i}`, en: `Line ${n}.${i}` }, { who: 'Narrator', text: 'Meanwhile…', en: 'Meanwhile…' }] })),
+    scenes: [1, 2, 3].map((i) => ({ visual: 'mock', lines: [{ who: drama.cast[0].name, text: `Line ${n}.${i}`, en: `Line ${n}.${i}`, how: 'calm' }, { who: 'Narrator', text: 'Meanwhile…', en: 'Meanwhile…', how: 'warm' }], closeLine: 0, closeVisual: 'mock' })),
   };
 }
